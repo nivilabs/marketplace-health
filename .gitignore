@@ -1,0 +1,9 @@
+# Secrets — never commit real values, only .env.example
+.env
+.env.*
+!.env.example
+
+# Local tooling artifacts
+.playwright-mcp/
+node_modules/
+dist/

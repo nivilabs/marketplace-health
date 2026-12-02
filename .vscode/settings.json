@@ -1,0 +1,45 @@
+{
+  "workbench.colorTheme": "Dark+",
+  "workbench.colorCustomizations": {
+    "titleBar.activeBackground": "#060d18",
+    "titleBar.activeForeground": "#7ecfec",
+    "titleBar.inactiveBackground": "#050b14",
+
+    "activityBar.background": "#050c16",
+    "activityBar.foreground": "#88c8e0",
+    "activityBar.inactiveForeground": "#2e5568",
+    "activityBar.activeBorder": "#38b2d8",
+    "activityBarBadge.background": "#38b2d8",
+    "activityBarBadge.foreground": "#050c16",
+
+    "sideBar.background": "#09141f",
+    "sideBar.foreground": "#90b8cc",
+    "sideBar.border": "#1a4060",
+    "sideBarTitle.foreground": "#7ecfec",
+    "sideBarSectionHeader.background": "#060d18",
+    "sideBarSectionHeader.foreground": "#5aa8c8",
+
+    "editorGroupHeader.tabsBackground": "#0d1e2e",
+    "tab.inactiveBackground": "#0d1e2e",
+    "tab.inactiveForeground": "#7ab8cc",
+    "panelTitle.inactiveForeground": "#7ab8cc",
+    "tab.activeBackground": "#1c3550",
+    "tab.activeForeground": "#ddf0fa",
+    "tab.activeBorderTop": "#38b2d8",
+    "tab.unfocusedActiveBackground": "#162c44",
+    "tab.border": "#060d18",
+
+    "editor.background": "#1c3550",
+    "editorLineNumber.foreground": "#2e5c7a",
+    "editorLineNumber.activeForeground": "#38b2d8",
+    "editor.lineHighlightBackground": "#213f5e",
+    "editor.selectionBackground": "#38b2d840",
+
+    "statusBar.background": "#0a3a5c",
+    "statusBar.foreground": "#cceeff",
+    "statusBar.noFolderBackground": "#0a3a5c",
+    "statusBarItem.hoverBackground": "#1a5a80",
+
+    "window.activeBorder": "#38b2d8"
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "recommendations": [
+    // ── React / TypeScript ─────────────────────────────────────────────────
+    "dbaeumer.vscode-eslint",
+    "esbenp.prettier-vscode",
+    "bradlc.vscode-tailwindcss",
+
+    // ── Python / Backend ───────────────────────────────────────────────────
+    "ms-python.python",
+    "ms-python.vscode-pylance",
+    "ms-python.debugpy",
+    "charliermarsh.ruff",
+
+    // ── AI assistant ───────────────────────────────────────────────────────
+    "anthropic.claude-code",
+
+    // ── Git ────────────────────────────────────────────────────────────────
+    "eamodio.gitlens",
+
+    // ── General productivity ───────────────────────────────────────────────
+    "usernamehw.errorlens",
+    "streetsidesoftware.code-spell-checker",
+    "redhat.vscode-yaml",
+    "ms-azuretools.vscode-docker"
+  ]
+}

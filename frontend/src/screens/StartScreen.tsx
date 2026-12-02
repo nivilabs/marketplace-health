@@ -1,25 +1,32 @@
 import { useState } from "react"
 import { Link } from "react-router-dom"
-import { LAUNCH_STATE, stateForZip, stateMarketplace, stateName } from "../lib/startOptions"
+import { fetchStart } from "../lib/api"
 
 type Choice = "marketplace" | "medicare" | "medicaid" | "state-exchange"
 
+// Medicare/Medicaid are fixed external links with no per-ZIP decision behind
+// them, unlike the state-marketplace logic below — so they stay as plain
+// constants here rather than requiring a backend round trip. The backend
+// also returns these same two URLs in /v1/start's response for the choices
+// that do need server-side logic.
 const MEDICARE_URL = "https://www.medicare.gov/plan-compare/"
 const MEDICAID_CONTACTS_URL = "https://www.medicaid.gov/about-us/where-can-people-get-help-medicaid-chip"
 
 export default function StartScreen() {
   const [zip, setZip] = useState("")
   const [choice, setChoice] = useState<Choice>("marketplace")
+  const [loading, setLoading] = useState(false)
   const [result, setResult] = useState<
     | { kind: "continue" }
     | { kind: "not-launched"; state: string }
     | { kind: "invalid-zip" }
+    | { kind: "network-error" }
     | { kind: "state-exchange"; state: string; name: string; url: string }
     | { kind: "uses-healthcare-gov"; state: string }
     | null
   >(null)
 
-  function handleContinue() {
+  async function handleContinue() {
     if (choice === "medicare") {
       window.open(MEDICARE_URL, "_blank", "noopener,noreferrer")
       return
@@ -34,30 +41,45 @@ export default function StartScreen() {
       setResult({ kind: "invalid-zip" })
       return
     }
-    const state = stateForZip(digits)
-    if (!state) {
-      setResult({ kind: "invalid-zip" })
+
+    setLoading(true)
+    const outcome = await fetchStart(digits)
+    setLoading(false)
+
+    if (!outcome.ok) {
+      setResult(outcome.reason === "invalid-zip" ? { kind: "invalid-zip" } : { kind: "network-error" })
       return
     }
 
-    const exchange = stateMarketplace(state)
+    const { state, state_name, links, launched } = outcome.data
 
     if (choice === "state-exchange") {
-      if (exchange) {
-        setResult({ kind: "state-exchange", state, name: exchange.name, url: exchange.url })
+      if (links.state_marketplace) {
+        setResult({
+          kind: "state-exchange",
+          state,
+          name: links.state_marketplace.name,
+          url: links.state_marketplace.url,
+        })
       } else {
-        setResult({ kind: "uses-healthcare-gov", state })
+        setResult({ kind: "uses-healthcare-gov", state: state_name })
       }
       return
     }
 
-    if (exchange) {
-      setResult({ kind: "state-exchange", state, name: exchange.name, url: exchange.url })
+    // choice === "marketplace"
+    if (links.state_marketplace) {
+      setResult({
+        kind: "state-exchange",
+        state,
+        name: links.state_marketplace.name,
+        url: links.state_marketplace.url,
+      })
       return
     }
 
-    if (state !== LAUNCH_STATE) {
-      setResult({ kind: "not-launched", state })
+    if (!launched) {
+      setResult({ kind: "not-launched", state: state_name })
       return
     }
 
@@ -141,9 +163,10 @@ export default function StartScreen() {
 
       <button
         onClick={handleContinue}
-        className="rounded-md bg-sky-600 px-4 py-2 font-medium text-white hover:bg-sky-700"
+        disabled={loading}
+        className="rounded-md bg-sky-600 px-4 py-2 font-medium text-white hover:bg-sky-700 disabled:opacity-60"
       >
-        Continue
+        {loading ? "Checking…" : "Continue"}
       </button>
 
       {result?.kind === "invalid-zip" && (
@@ -152,9 +175,15 @@ export default function StartScreen() {
         </p>
       )}
 
+      {result?.kind === "network-error" && (
+        <p className="rounded-md bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200">
+          We couldn't reach the server just now. Please try again in a moment.
+        </p>
+      )}
+
       {result?.kind === "state-exchange" && (
         <p className="rounded-md bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200">
-          {stateName(result.state)} runs its own marketplace.{" "}
+          Your state runs its own marketplace.{" "}
           <a href={result.url} target="_blank" rel="noopener noreferrer" className="underline">
             Continue to {result.name}
           </a>
@@ -164,14 +193,14 @@ export default function StartScreen() {
 
       {result?.kind === "uses-healthcare-gov" && (
         <p className="rounded-md bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200">
-          {stateName(result.state)} doesn't run its own marketplace — it uses HealthCare.gov.
+          {result.state} doesn't run its own marketplace — it uses HealthCare.gov.
           Choose "I have a HealthCare.gov application with a tax credit" instead.
         </p>
       )}
 
       {result?.kind === "not-launched" && (
         <p className="rounded-md bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200">
-          {stateName(result.state)} uses HealthCare.gov, but this beta only covers Texas so far.
+          {result.state} uses HealthCare.gov, but this beta only covers Texas so far.
           More states are coming soon.
         </p>
       )}

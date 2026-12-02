@@ -15,3 +15,39 @@ export async function fetchVersion(): Promise<VersionInfo> {
   if (!response.ok) throw new Error(`/version returned ${response.status}`)
   return response.json()
 }
+
+export interface StartLinks {
+  medicare: string
+  medicaid: string
+  state_marketplace: { name: string; url: string } | null
+}
+
+export interface StartResponse {
+  zip: string
+  state: string
+  state_name: string
+  uses_healthcare_gov: boolean
+  launched: boolean
+  links: StartLinks
+}
+
+export type StartResult =
+  | { ok: true; data: StartResponse }
+  | { ok: false; reason: "invalid-zip" }
+  | { ok: false; reason: "network" }
+
+export async function fetchStart(zip: string): Promise<StartResult> {
+  let response: Response
+  try {
+    response = await fetch(`${API_BASE_URL}/v1/start?zip=${encodeURIComponent(zip)}`)
+  } catch {
+    return { ok: false, reason: "network" }
+  }
+  if (response.status === 404 || response.status === 422) {
+    return { ok: false, reason: "invalid-zip" }
+  }
+  if (!response.ok) {
+    return { ok: false, reason: "network" }
+  }
+  return { ok: true, data: await response.json() }
+}

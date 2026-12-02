@@ -14,6 +14,7 @@ export default function StartScreen() {
     | { kind: "not-launched"; state: string }
     | { kind: "invalid-zip" }
     | { kind: "state-exchange"; state: string; name: string; url: string }
+    | { kind: "uses-healthcare-gov"; state: string }
     | null
   >(null)
 
@@ -39,12 +40,18 @@ export default function StartScreen() {
     }
 
     const exchange = stateMarketplace(state)
-    if (choice === "state-exchange" || exchange) {
+
+    if (choice === "state-exchange") {
       if (exchange) {
         setResult({ kind: "state-exchange", state, name: exchange.name, url: exchange.url })
-        return
+      } else {
+        setResult({ kind: "uses-healthcare-gov", state })
       }
-      setResult({ kind: "invalid-zip" })
+      return
+    }
+
+    if (exchange) {
+      setResult({ kind: "state-exchange", state, name: exchange.name, url: exchange.url })
       return
     }
 
@@ -151,6 +158,13 @@ export default function StartScreen() {
             Continue to {result.name}
           </a>
           .
+        </p>
+      )}
+
+      {result?.kind === "uses-healthcare-gov" && (
+        <p className="rounded-md bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200">
+          {stateName(result.state)} doesn't run its own marketplace — it uses HealthCare.gov.
+          Choose "I have a HealthCare.gov application with a tax credit" instead.
         </p>
       )}
 

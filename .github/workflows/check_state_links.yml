@@ -1,0 +1,22 @@
+name: Check State Marketplace Links
+
+on:
+  schedule:
+    - cron: '0 13 * * 1'   # weekly, Monday 13:00 UTC
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Check state marketplace / Medicare / Medicaid links
+        run: python backend/tools/check_state_marketplace_urls.py

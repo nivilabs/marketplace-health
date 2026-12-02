@@ -4,6 +4,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.v1 import start
+from app.version import SERVER_BUILD_DATE, SERVER_VERSION
 
 app = FastAPI(title="Marketplace Health Plan Finder API")
 
@@ -28,3 +29,8 @@ app.include_router(start.router, prefix="/v1", tags=["start"])
 @app.get("/health")
 def health() -> dict[str, str]:
     return {"status": "healthy"}
+
+
+@app.get("/version")
+def version() -> dict[str, str]:
+    return {"version": SERVER_VERSION, "build_date": SERVER_BUILD_DATE}

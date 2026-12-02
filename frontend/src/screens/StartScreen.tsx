@@ -1,4 +1,5 @@
 import { useState } from "react"
+import { Link } from "react-router-dom"
 import { LAUNCH_STATE, stateForZip, stateMarketplace, stateName } from "../lib/startOptions"
 
 type Choice = "marketplace" | "medicare" | "medicaid" | "state-exchange"
@@ -181,6 +182,12 @@ export default function StartScreen() {
           will go.
         </p>
       )}
+
+      <footer className="mt-auto pt-6 text-center text-sm">
+        <Link to="/about" className="text-slate-500 hover:underline dark:text-slate-400">
+          About
+        </Link>
+      </footer>
     </main>
   )
 }

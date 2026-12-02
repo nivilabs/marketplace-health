@@ -4,7 +4,7 @@ import { LAUNCH_STATE, stateForZip, stateMarketplace, stateName } from "../lib/s
 type Choice = "marketplace" | "medicare" | "medicaid" | "state-exchange"
 
 const MEDICARE_URL = "https://www.medicare.gov/plan-compare/"
-const MEDICAID_CONTACTS_URL = "https://www.medicaid.gov/about-us/beneficiary-resources/index.html"
+const MEDICAID_CONTACTS_URL = "https://www.medicaid.gov/about-us/where-can-people-get-help-medicaid-chip"
 
 export default function StartScreen() {
   const [zip, setZip] = useState("")

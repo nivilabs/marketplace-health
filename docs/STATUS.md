@@ -1,0 +1,89 @@
+# Build status & remaining work
+
+Living tracker of what's built vs. what's left. The full design is in
+[design.md](design.md); this is the "where are we" companion. Dates are absolute.
+
+Last updated: 2026-12-03.
+
+## Live URLs
+
+| Piece | URL |
+| --- | --- |
+| Frontend (Cloudflare Pages) | https://marketplace-health.pages.dev |
+| Backend (Azure Container Apps) | https://planfinder-api.icyfield-2a04cd4a.eastus.azurecontainerapps.io |
+| Repo | https://github.com/nivilabs/marketplace-health (private) |
+
+## Done
+
+**Frontend** — Vite + React + TypeScript + Tailwind v4, 4 input screens built:
+- Screen 1 Start — ZIP + "what are you shopping for", state-marketplace/Medicare/Medicaid link-outs (all via backend).
+- Screen 2 Tax credit — amount, Silver CSR question, "use less than full credit", help tip.
+- Screen 3 Family — Parent/Child rows, age, tobacco, doctor/medicine chips with Must-keep/Nice-to-have. *(Doctor/medicine entry is plain text — not CMS autocomplete yet; see below.)*
+- Screen 4 Preferences — Low/Med/High profiles, sliders with Strict toggles, care level, foldable "How we rank" weights (auto-rebalance to 100).
+- Cross-cutting: light/dark theme toggle (default light), hamburger menu, About page, "Clear my data", all answers in `localStorage` only (no server storage).
+
+**Backend** — FastAPI on Azure Container Apps (`planfinder-api`, min-replicas 1):
+- `GET /health`, `GET /version`
+- `GET /v1/start?zip=` — ZIP → state → marketplace routing (placeholder ZIP3 table)
+- `GET /v1/links` — Medicare/Medicaid link-outs
+- `GET /v1/profiles` — profile presets, slider config, default ranking weights, care levels
+
+**Infra & ops** — shares calendar-ocr's Azure footprint (RG `nivilabs-ocr-rg`, env `nivilabs-ocr-env`, ACR `nividockeracr`, Key Vault `nivilabs-ocr-kv`); OIDC deploy via Entra app `nivi-github-deploy`.
+- `.github/workflows/web_deploy.yml` — frontend auto-deploy on push to `frontend/**`
+- `.github/workflows/backend_deploy.yml` — backend deploy (manual `workflow_dispatch`)
+- `.github/workflows/check_state_links.yml` — weekly state-marketplace link checker
+- `tools/az_*.ps1` — health check, enable/disable, log tail
+- gitleaks pre-commit hook; Dependabot on
+
+## Blocked on the CMS Marketplace API key
+
+The key was **requested 2026-12-02, pending**. Setup steps when it arrives:
+[cms-api-key.md](cms-api-key.md). It gates every item in the next section that
+touches live CMS data (coverage checks, autocomplete).
+
+## Remaining work
+
+### 1. CMS data pipeline (no key needed for the files themselves)
+- [ ] Download/load script for the CMS public use files (Rate PUF, Plan Attributes PUF, Benefits & Cost Sharing PUF) into the backend's own DB. Commit the script, never the files (CLAUDE.md).
+- [ ] Premium computation from the Rate PUF (age rating, tobacco, how children are counted, APTC applied only up to premium).
+- [ ] Pick + stand up the DB (SQLite file in the image for TX-only prototype, or a managed DB). Design doc leaves this open.
+
+### 2. CMS API integration (needs the key)
+- [ ] One throttled CMS client: token bucket from rate-limit headers, exponential backoff + jitter on 429, request merging, batched coverage calls, 24h coverage cache (public data only).
+- [ ] Replace placeholder ZIP→state with CMS `/counties/by/zip/{zip}` in `GET /v1/start`.
+- [ ] Doctor autocomplete — `GET /v1/doctors?q=&zip=` → CMS `/providers/autocomplete` (NPI). Replace the plain-text doctor entry on Screen 3.
+- [ ] Medicine autocomplete — `GET /v1/medicines?q=` → CMS `/drugs/autocomplete` (RxCUI). Replace plain-text medicine entry.
+- [ ] Coverage checks — `/providers/covered`, `/drugs/covered` (GenericCovered passes w/ note; DataNotProvided = "unknown", never "covered").
+
+### 3. Ranking + remaining screens
+- [ ] `POST /v1/plans/recommend` — hard filters (must-keep doctors/meds, Strict sliders) → yearly cost → weighted score → Top 3 (Best match / Lowest cost / Best protection) + Top 10. Uses the weights from `/v1/profiles`.
+- [ ] Screen 5 Results — Top 3 cards + Top 10 table, Family total / Per person switch, removed-plans line, live re-rank on slider move.
+- [ ] `POST /v1/plans/compare` — up to 3 plans.
+- [ ] Screen 6 Compare — grouped metrics, cost bars w/ care-use slider + life events, doctor/medicine checks, document links, print/PDF.
+
+### 4. Replace prototype placeholders
+- [ ] `backend/app/data/zip_lookup.py` — approximate ZIP3 ranges → CMS county lookup.
+- [ ] `backend/app/data/profiles.py` — `DEDUCTIBLE_SLIDER_MAX` and `FEDERAL_OOP_MAX_INDIVIDUAL` → real values from each county search's `ranges` / the plan-year federal cap.
+
+### 5. Day-one requirements not yet started
+- [ ] Spanish (i18n) — all UI text in translation files, English/Español switch, reviewed by a native speaker.
+- [ ] WCAG 2.2 AA pass — keyboard, contrast, icons+words (not color alone).
+- [ ] "Confirm with your doctor's office" note on every doctor check; show data date from CMS `GET /versions`.
+
+### 6. Before going public (open source)
+- [ ] README, LICENSE (MIT), SECURITY.md, "Information only. Not affiliated with HealthCare.gov or CMS." disclaimer.
+- [ ] Flip repo to public (CLAUDE.md: after testing).
+
+### 7. Quality gate (design doc "definition of done")
+- [ ] 5 test households match HealthCare.gov Window Shop on net premiums, deductibles, OOP max, and doctor/drug checks.
+
+### 8. Observability / ops
+- [ ] Dashboard: CMS calls/min, cache hit rate, 429s; alert at 80% of the rate limit.
+- [ ] Alert before the 60-day CMS key expiry.
+- [ ] Daily premium cross-check (local files vs. API) with fallback to the API.
+
+## Open questions (from design.md, still open)
+- React vs Flutter — **decided: React** (built).
+- Which DB for the plan data (TX-only prototype).
+- Production CMS rate limit; can it be raised for open enrollment.
+- Can a family split across two plans (v1 assumes one plan for everyone).

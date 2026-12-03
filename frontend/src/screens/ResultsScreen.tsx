@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom"
 import {
   fetchCompare,
   fetchRecommend,
+  type CodedPick,
   type CompareResponse,
   type PlanOut,
   type RecommendRequest,
@@ -12,6 +13,28 @@ import {
 import { loadHousehold } from "../lib/household"
 
 const money = (n: number) => `$${Math.round(n).toLocaleString()}`
+
+const COVERED = new Set(["Covered", "GenericCovered"])
+
+// One coverage status -> short label + tone class.
+function coverageCell(status: string | undefined): { text: string; cls: string } {
+  switch (status) {
+    case "Covered":
+      return { text: "✓ Covered", cls: "text-emerald-700 dark:text-emerald-300" }
+    case "GenericCovered":
+      return { text: "✓ Generic only", cls: "text-emerald-700 dark:text-emerald-300" }
+    case "NotCovered":
+      return { text: "✗ Not covered", cls: "text-red-700 dark:text-red-300" }
+    default:
+      return { text: "? Unknown", cls: "text-ink-muted" }
+  }
+}
+
+// "Keeps 2 of 3" summary from a coverage map (codes -> status).
+function keepsSummary(coverage: Record<string, string>): { kept: number; total: number } {
+  const codes = Object.keys(coverage)
+  return { kept: codes.filter((c) => COVERED.has(coverage[c])).length, total: codes.length }
+}
 const PICK_LABEL: Record<Top3Pick["pick"], string> = {
   best_match: "Best match",
   lowest_cost: "Lowest cost",
@@ -29,6 +52,18 @@ function buildRequest(): { body: RecommendRequest | null; problem: string | null
   const aptc =
     h.useLessThanFull && h.creditToUse !== undefined ? h.creditToUse : h.monthlyTaxCredit ?? 0
   const prefs = h.preferences
+
+  // Flatten everyone's picks to unique code+name lists (dedupe shared doctors).
+  const pick = (key: "doctors" | "medicines") => {
+    const seen = new Map<string, string>()
+    for (const p of h.people ?? []) {
+      for (const item of p[key] ?? []) {
+        if (item.code && !seen.has(item.code)) seen.set(item.code, item.name)
+      }
+    }
+    return [...seen].map(([code, name]) => ({ code, name }))
+  }
+
   return {
     problem: null,
     body: {
@@ -40,6 +75,10 @@ function buildRequest(): { body: RecommendRequest | null; problem: string | null
       deductible_strict: prefs?.deductibleStrict,
       oop_max_strict: prefs?.oopMaxStrict,
       weights: prefs?.weights,
+      doctors: pick("doctors"),
+      medicines: pick("medicines"),
+      match_doctors: !!prefs?.matchDoctors,
+      match_medicines: !!prefs?.matchMedicines,
     },
   }
 }
@@ -96,7 +135,20 @@ function PlanCard({ pick }: { pick: Top3Pick }) {
         {p.moop_family !== null && <Row label="OOP max (family)" value={money(p.moop_family)} />}
         <Row label="HSA eligible" value={p.hsa_eligible === "Yes" ? "Yes" : "No"} />
       </dl>
+      <KeepsRow label="doctors" coverage={p.doctor_coverage} />
+      <KeepsRow label="medicines" coverage={p.drug_coverage} />
       <DocLinks p={p} />
+    </div>
+  )
+}
+
+function KeepsRow({ label, coverage }: { label: string; coverage: Record<string, string> }) {
+  const { kept, total } = keepsSummary(coverage)
+  if (total === 0) return null
+  const all = kept === total
+  return (
+    <div className={`text-sm font-medium ${all ? "text-emerald-700 dark:text-emerald-300" : "text-amber-700 dark:text-amber-300"}`}>
+      {all ? "✓" : "✗"} Keeps {kept} of {total} {label}
     </div>
   )
 }
@@ -112,7 +164,15 @@ function Row({ label, value }: { label: string; value: string }) {
 
 const MAX_COMPARE = 3
 
-function Top10({ top10 }: { top10: PlanOut[] }) {
+function Top10({
+  top10,
+  doctors,
+  medicines,
+}: {
+  top10: PlanOut[]
+  doctors: CodedPick[]
+  medicines: CodedPick[]
+}) {
   const [selected, setSelected] = useState<string[]>([])
   const [compare, setCompare] = useState<
     { kind: "idle" } | { kind: "loading" } | { kind: "error"; message: string } | { kind: "ok"; data: CompareResponse }
@@ -227,17 +287,34 @@ function Top10({ top10 }: { top10: PlanOut[] }) {
           {compare.message}
         </p>
       )}
-      {compare.kind === "ok" && <CompareGrid data={compare.data} top10={top10} />}
+      {compare.kind === "ok" && (
+        <CompareGrid data={compare.data} top10={top10} doctors={doctors} medicines={medicines} />
+      )}
     </section>
   )
 }
 
-function CompareGrid({ data, top10 }: { data: CompareResponse; top10: PlanOut[] }) {
+function CompareGrid({
+  data,
+  top10,
+  doctors,
+  medicines,
+}: {
+  data: CompareResponse
+  top10: PlanOut[]
+  doctors: CodedPick[]
+  medicines: CodedPick[]
+}) {
   const byId = new Map(top10.map((p) => [p.plan_id, p]))
   const premium = (planId: string, full: boolean): number | null => {
     const p = byId.get(planId)
     if (!p) return null
     return full ? p.monthly_premium_full : p.monthly_premium
+  }
+  const coverageFor = (planId: string, code: string, kind: "doctor" | "medicine"): string | undefined => {
+    const p = byId.get(planId)
+    if (!p) return undefined
+    return (kind === "doctor" ? p.doctor_coverage : p.drug_coverage)[code]
   }
   return (
     <div className="mt-5">
@@ -295,6 +372,24 @@ function CompareGrid({ data, top10 }: { data: CompareResponse; top10: PlanOut[] 
                 })}
               </tr>
             ))}
+            {doctors.length > 0 && <CompareSection label="Your doctors" span={data.plans.length} />}
+            {doctors.map((d) => (
+              <CompareCoverageRow
+                key={d.code}
+                label={d.name}
+                plans={data.plans}
+                status={(planId) => coverageFor(planId, d.code, "doctor")}
+              />
+            ))}
+            {medicines.length > 0 && <CompareSection label="Your medicines" span={data.plans.length} />}
+            {medicines.map((m) => (
+              <CompareCoverageRow
+                key={m.code}
+                label={m.name}
+                plans={data.plans}
+                status={(planId) => coverageFor(planId, m.code, "medicine")}
+              />
+            ))}
           </tbody>
         </table>
       </div>
@@ -303,6 +398,30 @@ function CompareGrid({ data, top10 }: { data: CompareResponse; top10: PlanOut[] 
         that service for the plan. Confirm details on the plan’s official documents before enrolling.
       </p>
     </div>
+  )
+}
+
+function CompareCoverageRow({
+  label,
+  plans,
+  status,
+}: {
+  label: string
+  plans: CompareResponse["plans"]
+  status: (planId: string) => string | undefined
+}) {
+  return (
+    <tr className="border-t border-line">
+      <td className="sticky left-0 z-10 bg-canvas px-3 py-2 text-ink-muted">{label}</td>
+      {plans.map((p) => {
+        const cell = coverageCell(status(p.plan_id))
+        return (
+          <td key={p.plan_id} className={`px-3 py-2 ${cell.cls}`}>
+            {cell.text}
+          </td>
+        )
+      })}
+    </tr>
   )
 }
 
@@ -383,6 +502,9 @@ export default function ResultsScreen() {
             <p className="text-sm text-ink-muted">
               {state.data.priced} plans in {state.data.county}
               {state.data.removed > 0 ? ` · ${state.data.removed} removed by your strict limits` : ""}
+              {state.data.removed_coverage > 0
+                ? ` · ${state.data.removed_coverage} removed — didn't cover your doctors/medicines`
+                : ""}
             </p>
           )}
         </header>
@@ -419,7 +541,11 @@ export default function ResultsScreen() {
               ))}
             </section>
 
-            <Top10 top10={state.data.top10} />
+            <Top10
+              top10={state.data.top10}
+              doctors={state.data.doctors}
+              medicines={state.data.medicines}
+            />
 
             <section className="grid gap-2 rounded-lg border border-line bg-accent-soft p-4">
               <h2 className="font-display text-lg font-semibold text-ink">Ready to enroll?</h2>

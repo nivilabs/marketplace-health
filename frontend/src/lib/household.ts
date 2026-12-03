@@ -29,6 +29,9 @@ export interface Preferences {
   oopMaxStrict: boolean
   careLevel: "low" | "medium" | "high"
   weights: { cost: number; sliderFit: number; niceToHave: number; quality: number }
+  // Hard-filter results to plans that cover everyone's doctors / medicines.
+  matchDoctors?: boolean
+  matchMedicines?: boolean
 }
 
 export interface Household {

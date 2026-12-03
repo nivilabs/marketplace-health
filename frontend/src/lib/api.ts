@@ -151,6 +151,13 @@ export interface PlanOut {
   benefits_url: string | null
   formulary_url: string | null
   network_url: string | null
+  doctor_coverage: Record<string, string>
+  drug_coverage: Record<string, string>
+}
+
+export interface CodedPick {
+  code: string
+  name: string
 }
 
 export interface Top3Pick {
@@ -166,7 +173,10 @@ export interface RecommendResponse {
   monthly_aptc: number
   priced: number
   removed: number
+  removed_coverage: number
   enroll_url: string
+  doctors: CodedPick[]
+  medicines: CodedPick[]
   top3: Top3Pick[]
   top10: PlanOut[]
 }
@@ -180,6 +190,10 @@ export interface RecommendRequest {
   deductible_strict?: boolean
   oop_max_strict?: boolean
   weights?: { cost: number; sliderFit: number; niceToHave: number; quality: number }
+  doctors?: CodedPick[]
+  medicines?: CodedPick[]
+  match_doctors?: boolean
+  match_medicines?: boolean
 }
 
 export type RecommendResult =

@@ -111,6 +111,8 @@ export default function PreferencesScreen() {
           oopMaxStrict: false,
           careLevel: "medium",
           weights: medium.weights,
+          matchDoctors: false,
+          matchMedicines: false,
         })
       })
       .catch(() => setLoadError(true))
@@ -239,6 +241,33 @@ export default function PreferencesScreen() {
           }}
         />
       </div>
+
+      {/* Must-match coverage */}
+      <fieldset className="grid gap-2 rounded-lg border border-line bg-surface p-4 shadow-sm">
+        <legend className="px-1 text-sm font-medium text-ink">Keep my doctors &amp; medicines</legend>
+        <p className="text-sm text-ink-muted">
+          Turn these on to only see plans that cover everyone you listed. We check each plan against
+          HealthCare.gov's network and drug lists.
+        </p>
+        <label className="flex items-center gap-2 text-sm text-ink">
+          <input
+            type="checkbox"
+            className="h-4 w-4 accent-[var(--color-accent)]"
+            checked={!!prefs.matchDoctors}
+            onChange={(e) => setPrefs({ ...prefs, matchDoctors: e.target.checked })}
+          />
+          Only show plans that cover <strong>my doctors</strong>
+        </label>
+        <label className="flex items-center gap-2 text-sm text-ink">
+          <input
+            type="checkbox"
+            className="h-4 w-4 accent-[var(--color-accent)]"
+            checked={!!prefs.matchMedicines}
+            onChange={(e) => setPrefs({ ...prefs, matchMedicines: e.target.checked })}
+          />
+          Only show plans that cover <strong>my medicines</strong>
+        </label>
+      </fieldset>
 
       {/* Care level */}
       <fieldset className="grid gap-2">

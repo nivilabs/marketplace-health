@@ -30,11 +30,6 @@ function coverageCell(status: string | undefined): { text: string; cls: string }
   }
 }
 
-// "Keeps 2 of 3" summary from a coverage map (codes -> status).
-function keepsSummary(coverage: Record<string, string>): { kept: number; total: number } {
-  const codes = Object.keys(coverage)
-  return { kept: codes.filter((c) => COVERED.has(coverage[c])).length, total: codes.length }
-}
 const PICK_LABEL: Record<Top3Pick["pick"], string> = {
   best_match: "Best match",
   lowest_cost: "Lowest cost",
@@ -143,14 +138,28 @@ function PlanCard({ pick }: { pick: Top3Pick }) {
 }
 
 function KeepsRow({ label, coverage }: { label: string; coverage: Record<string, string> }) {
-  const { kept, total } = keepsSummary(coverage)
-  if (total === 0) return null
-  const all = kept === total
-  return (
-    <div className={`text-sm font-medium ${all ? "text-emerald-700 dark:text-emerald-300" : "text-amber-700 dark:text-amber-300"}`}>
-      {all ? "✓" : "✗"} Keeps {kept} of {total} {label}
-    </div>
-  )
+  const codes = Object.keys(coverage)
+  if (codes.length === 0) return null
+  const covered = codes.filter((c) => COVERED.has(coverage[c])).length
+  const notCovered = codes.filter((c) => coverage[c] === "NotCovered").length
+  const unknown = codes.length - covered - notCovered
+
+  let text: string
+  let cls: string
+  if (notCovered > 0) {
+    text = `✗ Drops ${notCovered} of ${codes.length} ${label}`
+    cls = "text-red-700 dark:text-red-300"
+  } else if (covered === codes.length) {
+    text = `✓ Keeps all ${codes.length} ${label}`
+    cls = "text-emerald-700 dark:text-emerald-300"
+  } else if (covered > 0) {
+    text = `✓ Keeps ${covered} ${label}${unknown ? ` · ${unknown} unknown` : ""}`
+    cls = "text-emerald-700 dark:text-emerald-300"
+  } else {
+    text = `? ${codes.length} ${label} — coverage not listed`
+    cls = "text-ink-muted"
+  }
+  return <div className={`text-sm font-medium ${cls}`}>{text}</div>
 }
 
 function Row({ label, value }: { label: string; value: string }) {

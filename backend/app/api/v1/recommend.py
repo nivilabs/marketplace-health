@@ -8,7 +8,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from app.cms.client import get_cms_client
-from app.cms.coverage import COVERED_STATES, drug_coverage, provider_coverage
+from app.cms.coverage import drug_coverage, provider_coverage
 from app.data_pipeline import store
 from app.data_pipeline.premiums import Member
 from app.data_pipeline.ranking import Prefs, ScoredPlan, Weights, pick_top3, rank
@@ -206,11 +206,16 @@ async def recommend(req: RecommendRequest) -> RecommendResponse:
         if filter_drug:
             drug_cov = await drug_coverage(rxcuis, all_scids, year)
 
+        # Remove a plan only when a must-match doctor/medicine is EXPLICITLY
+        # NotCovered. DataNotProvided means the issuer didn't submit network/
+        # formulary data to CMS (very common — often 150+/165 plans); those are
+        # kept and shown as "unknown", matching HealthCare.gov. Filtering on
+        # unknown would wrongly drop nearly every plan.
         def keeps(p: ScoredPlan) -> bool:
             s = p.standard_component_id
-            if filter_doc and any(doc_cov.get((s, n)) not in COVERED_STATES for n in npis):
+            if filter_doc and any(doc_cov.get((s, n)) == "NotCovered" for n in npis):
                 return False
-            if filter_drug and any(drug_cov.get((s, r)) not in COVERED_STATES for r in rxcuis):
+            if filter_drug and any(drug_cov.get((s, r)) == "NotCovered" for r in rxcuis):
                 return False
             return True
 

@@ -1,12 +1,23 @@
 import os
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.v1 import profiles, start, typeahead
+from app.api.v1 import plans, profiles, start, typeahead
+from app.data_pipeline import store
 from app.version import SERVER_BUILD_DATE, SERVER_VERSION
 
-app = FastAPI(title="Marketplace Health Plan Finder API")
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Build the plan DB in the background if it's missing, so the app starts
+    # serving immediately and plan endpoints report "loading" until ready.
+    store.ensure_populated_async()
+    yield
+
+
+app = FastAPI(title="Marketplace Health Plan Finder API", lifespan=lifespan)
 
 # No accounts, no user database — CORS is the only access control needed here.
 # See CLAUDE.md: backend holds no personal data, only public plan/routing data.
@@ -26,6 +37,7 @@ app.add_middleware(
 app.include_router(start.router, prefix="/v1", tags=["start"])
 app.include_router(profiles.router, prefix="/v1", tags=["profiles"])
 app.include_router(typeahead.router, prefix="/v1", tags=["typeahead"])
+app.include_router(plans.router, prefix="/v1", tags=["plans"])
 
 
 @app.get("/health")

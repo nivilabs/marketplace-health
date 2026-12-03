@@ -1,0 +1,241 @@
+"""Build the local plan-data SQLite from CMS Exchange Public Use Files.
+
+Loads the Plan Attributes PUF (plan metadata, deductibles, MOOP) and the
+Rate PUF (premiums by rating area / age / tobacco) for the given plan year,
+filtered to the given states, into a SQLite DB. These are keyless public
+downloads (no CMS API key needed).
+
+Design notes:
+- State list is a parameter, not hardcoded: TX first for the match-test gate,
+  then widen to all HealthCare.gov states (see docs/STATUS.md).
+- Streams each PUF straight from its zip (no full 255MB extract to disk) and
+  builds SQLite to a LOCAL temp file, then atomically moves it to the target
+  (the target is on an Azure Files share — slow for per-insert writes, fast
+  for a single file move).
+- Benefits & Cost-Sharing PUF (per-benefit copays/coinsurance) is a planned
+  second pass; this builds plans + rates, enough for listing + premium math.
+
+Run standalone:  python -m app.data_pipeline.load_puf --out /data/planfinder.sqlite
+"""
+
+import argparse
+import csv
+import io
+import os
+import shutil
+import sqlite3
+import sys
+import tempfile
+import time
+import urllib.request
+import zipfile
+
+PUF_BASE = "https://download.cms.gov/marketplace-puf"
+DEFAULT_PLAN_YEAR = 2027
+DEFAULT_STATES = ["TX"]
+
+# csv field-size: some PUF columns (URLs, descriptions) are long.
+csv.field_size_limit(10 * 1024 * 1024)
+
+
+def _money(value: str) -> float | None:
+    """Parse a PUF currency cell ('$1,500.00', 'Not Applicable', '') to float|None."""
+    if not value:
+        return None
+    cleaned = value.replace("$", "").replace(",", "").strip()
+    try:
+        return float(cleaned)
+    except ValueError:
+        return None
+
+
+def _download(url: str) -> bytes:
+    req = urllib.request.Request(url, headers={"User-Agent": "planfinder-data-loader"})
+    with urllib.request.urlopen(req, timeout=120) as resp:
+        return resp.read()
+
+
+def _rows_from_zip(zip_bytes: bytes):
+    """Yield dict rows from the single CSV inside a PUF zip, streaming."""
+    zf = zipfile.ZipFile(io.BytesIO(zip_bytes))
+    name = next(n for n in zf.namelist() if n.lower().endswith(".csv"))
+    with zf.open(name) as raw:
+        text = io.TextIOWrapper(raw, encoding="utf-8-sig", newline="")
+        yield from csv.DictReader(text)
+
+
+def _create_schema(conn: sqlite3.Connection) -> None:
+    conn.executescript(
+        """
+        CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT);
+
+        CREATE TABLE plans (
+            plan_id TEXT PRIMARY KEY,          -- variant-level PlanId
+            standard_component_id TEXT,        -- 14-char base id (joins to rates)
+            state TEXT,
+            issuer_id TEXT,
+            plan_marketing_name TEXT,
+            plan_type TEXT,
+            metal_level TEXT,
+            csr_variation_type TEXT,
+            deductible_individual REAL,
+            deductible_family REAL,
+            moop_individual REAL,
+            moop_family REAL,
+            hsa_eligible TEXT,
+            national_network TEXT,
+            referral_required TEXT,
+            formulary_url TEXT
+        );
+        CREATE INDEX idx_plans_state_metal ON plans(state, metal_level);
+        CREATE INDEX idx_plans_scid ON plans(standard_component_id);
+
+        CREATE TABLE rates (
+            standard_component_id TEXT,
+            state TEXT,
+            rating_area TEXT,
+            age TEXT,
+            individual_rate REAL,
+            individual_tobacco_rate REAL
+        );
+        CREATE INDEX idx_rates_lookup ON rates(standard_component_id, rating_area, age);
+        """
+    )
+
+
+def _load_plans(conn: sqlite3.Connection, zip_bytes: bytes, states: set[str]) -> int:
+    n = 0
+    batch = []
+    for r in _rows_from_zip(zip_bytes):
+        if r.get("StateCode") not in states:
+            continue
+        # Skip dental-only plans — out of scope.
+        if (r.get("DentalOnlyPlan") or "").strip().lower() == "yes":
+            continue
+        batch.append(
+            (
+                r.get("PlanId") or r.get("StandardComponentId"),
+                r.get("StandardComponentId"),
+                r.get("StateCode"),
+                r.get("IssuerId"),
+                r.get("PlanMarketingName"),
+                r.get("PlanType"),
+                r.get("MetalLevel"),
+                r.get("CSRVariationType"),
+                _money(r.get("TEHBDedInnTier1Individual")),
+                _money(r.get("TEHBDedInnTier1FamilyPerGroup")),
+                _money(r.get("TEHBInnTier1IndividualMOOP")),
+                _money(r.get("TEHBInnTier1FamilyPerGroupMOOP")),
+                r.get("IsHSAEligible"),
+                r.get("NationalNetwork"),
+                r.get("IsReferralRequiredForSpecialist"),
+                r.get("FormularyURL"),
+            )
+        )
+        if len(batch) >= 2000:
+            conn.executemany(
+                "INSERT OR REPLACE INTO plans VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", batch
+            )
+            n += len(batch)
+            batch = []
+    if batch:
+        conn.executemany(
+            "INSERT OR REPLACE INTO plans VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", batch
+        )
+        n += len(batch)
+    return n
+
+
+def _load_rates(conn: sqlite3.Connection, zip_bytes: bytes, states: set[str]) -> int:
+    n = 0
+    batch = []
+    for r in _rows_from_zip(zip_bytes):
+        if r.get("StateCode") not in states:
+            continue
+        # "Family Option" rows carry no per-age individual rate — skip.
+        age = r.get("Age") or ""
+        if age.lower().startswith("family"):
+            continue
+        batch.append(
+            (
+                r.get("PlanId"),  # Rate PUF PlanId == StandardComponentId
+                r.get("StateCode"),
+                r.get("RatingAreaId"),
+                age,
+                _money(r.get("IndividualRate")),
+                _money(r.get("IndividualTobaccoRate")),
+            )
+        )
+        if len(batch) >= 5000:
+            conn.executemany("INSERT INTO rates VALUES (?,?,?,?,?,?)", batch)
+            n += len(batch)
+            batch = []
+    if batch:
+        conn.executemany("INSERT INTO rates VALUES (?,?,?,?,?,?)", batch)
+        n += len(batch)
+    return n
+
+
+def build_database(out_path: str, states=None, plan_year=DEFAULT_PLAN_YEAR) -> dict:
+    states_set = set(states or DEFAULT_STATES)
+    started = time.time()
+
+    print(f"Downloading PUFs for plan year {plan_year}...", flush=True)
+    plan_attr_zip = _download(f"{PUF_BASE}/{plan_year}/plan-attributes-puf.zip")
+    rate_zip = _download(f"{PUF_BASE}/{plan_year}/rate-puf.zip")
+
+    # Build to a local temp file (fast local disk), then move onto the share.
+    tmp_fd, tmp_path = tempfile.mkstemp(suffix=".sqlite")
+    os.close(tmp_fd)
+    conn = sqlite3.connect(tmp_path)
+    try:
+        conn.execute("PRAGMA journal_mode=OFF")
+        conn.execute("PRAGMA synchronous=OFF")
+        _create_schema(conn)
+
+        print("Loading plans...", flush=True)
+        n_plans = _load_plans(conn, plan_attr_zip, states_set)
+        print(f"  {n_plans} plan rows", flush=True)
+
+        print("Loading rates...", flush=True)
+        n_rates = _load_rates(conn, rate_zip, states_set)
+        print(f"  {n_rates} rate rows", flush=True)
+
+        meta = {
+            "plan_year": str(plan_year),
+            "states": ",".join(sorted(states_set)),
+            "loaded_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            "plan_rows": str(n_plans),
+            "rate_rows": str(n_rates),
+        }
+        conn.executemany("INSERT INTO meta VALUES (?,?)", list(meta.items()))
+        conn.commit()
+    finally:
+        conn.close()
+
+    # Publish atomically ON the target filesystem: copy the locally-built DB to
+    # a sibling temp on the target dir, then rename (same-FS, atomic). os.replace
+    # across filesystems (local /tmp -> the /data Azure Files mount) would fail.
+    out_dir = os.path.dirname(os.path.abspath(out_path)) or "."
+    os.makedirs(out_dir, exist_ok=True)
+    publish_tmp = os.path.join(out_dir, f".{os.path.basename(out_path)}.tmp")
+    shutil.copyfile(tmp_path, publish_tmp)
+    os.replace(publish_tmp, out_path)
+    os.remove(tmp_path)
+    meta["seconds"] = round(time.time() - started, 1)
+    print(f"Done in {meta['seconds']}s -> {out_path}", flush=True)
+    return meta
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description="Build plan-data SQLite from CMS PUFs.")
+    ap.add_argument("--out", required=True, help="Target SQLite path (e.g. /data/planfinder.sqlite)")
+    ap.add_argument("--states", default=",".join(DEFAULT_STATES), help="Comma-separated state codes")
+    ap.add_argument("--plan-year", type=int, default=DEFAULT_PLAN_YEAR)
+    args = ap.parse_args()
+    build_database(args.out, states=args.states.split(","), plan_year=args.plan_year)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

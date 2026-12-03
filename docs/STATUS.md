@@ -3,7 +3,13 @@
 Living tracker of what's built vs. what's left. The full design is in
 [design.md](design.md); this is the "where are we" companion. Dates are absolute.
 
-Last updated: 2026-12-03 (CMS typeahead live).
+Last updated: 2026-12-03 (plan-data SQLite pipeline live).
+
+**Nationwide note:** the loader's state list is a parameter — TX now (for the
+5-household match-test gate), widen to all HealthCare.gov states later. "USA-wide"
+≈ ~32 federal-platform states (state-run marketplaces like CA/NY are out of scope
+and link out). Per-state premium-rule variations (tobacco surcharge, age curve,
+rating areas) are the real gate — validate per state before enabling.
 
 ## Live URLs
 
@@ -47,10 +53,13 @@ CMS work: county lookup + coverage checks (section 2 below).
 ## Remaining work
 
 ### 1. CMS data pipeline (no key needed for the files themselves)
-- [ ] Download/load script for the CMS public use files (Rate PUF, Plan Attributes PUF, Benefits & Cost Sharing PUF) into the backend's own DB. Commit the script, never the files (CLAUDE.md).
-- [ ] Premium computation from the Rate PUF (age rating, tobacco, how children are counted, APTC applied only up to premium).
-- [ ] Pick + stand up the DB (SQLite file in the image for TX-only prototype, or a managed DB). Design doc leaves this open.
-- [ ] Load a ZIP→county crosswalk into the DB (source from Census/HUD, NOT by bulk-scraping the CMS API — ToS). Then `/v1/start` reads it locally instead of calling CMS per ZIP. Refresh with each yearly data load, not a cron. *(Decision 2026-12-03: fold into this pipeline; the 24h in-memory cache on the live CMS call is fine until then.)*
+- [x] **DB stood up**: SQLite on a persistent **Azure Files share** (`planfinderdata`/`plandata`), mounted into `planfinder-api` at `/data` (Container Apps local FS is ephemeral). Survives restarts — verified.
+- [x] **Load script** `app/data_pipeline/load_puf.py`: streams the Rate + Plan Attributes PUFs (keyless), filters by state (param — TX now), builds `meta`/`plans`/`rates`. Backend builds it in the background on startup if missing; `GET /v1/data-version`, `GET /v1/plans/sample`, protected `POST /v1/data/refresh`. Live: 2027 TX, 4,473 plans + 223,533 rates.
+- [ ] **Benefits & Cost-Sharing PUF** (per-benefit copays/coinsurance) — second load pass; needed for the compare table + OOP estimate.
+- [ ] Premium computation from the Rate PUF (age rating, tobacco, how children are counted, APTC applied only up to premium) — needs a ZIP/county→rating-area crosswalk (below).
+- [ ] Load a ZIP→county / county→rating-area crosswalk into the DB (Census/HUD for ZIP→county; CMS rating-area definitions — NOT bulk-scraping the live CMS API per ToS). Then `/v1/start` reads it locally instead of calling CMS per ZIP. Refresh with each yearly data load, not a cron. *(Decision 2026-12-03: fold into this pipeline; the 24h cache on the live CMS call is fine until then.)*
+- [ ] Scheduled monthly refresh workflow calling `POST /v1/data/refresh` (data updates ~yearly; monthly check is cheap).
+- [ ] Data refinement: tighten CSR-variant filtering and $0-deductible handling in the loader (some rows show null deductible / return both base+variant).
 
 ### 2. CMS API integration (needs the key)
 - [x] One throttled CMS client (`app/cms/client.py`): token bucket sized from `X-RateLimit-Limit-second`, backoff + jitter on 429, in-flight request merging, 24h cache. Key from Key Vault via managed identity (`app/cms/secrets.py`). *(Batched coverage calls come with coverage checks below.)*

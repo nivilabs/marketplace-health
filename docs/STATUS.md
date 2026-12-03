@@ -80,6 +80,7 @@ CMS work: county lookup + coverage checks (section 2 below).
 - [ ] **CSR Silver variant handling** in recommend (currently uses the standard variant's deductible/MOOP; CSR-eligible Silver should use the reduced-cost-sharing variant). — *next correctness fix*
 - [ ] Multi-county ZIP: recommend uses the first county's rating area; may need to prompt when a ZIP spans areas with different pricing.
 - [ ] Quality score: load the CMS plan star-rating PUF (currently neutral 50).
+- [ ] **Care-level UX (user ask 2026-12-03, do later):** clarify Low/Medium/High with plain definitions and show how it shapes results. User's framing: Low = routine physicals + wellness only; Medium = Low + 3–4 unplanned visits + pricier routines (colonoscopy, cardiac workup); High = chronic condition / frequent visits. Already drives expected-OOP (`CARE_BILLED` low/med/high = $3k/$12k/$45k). Open question to resolve: how it overlaps with metal level (Bronze/Silver/Gold) — care level changes which metal wins on total yearly cost, so explain that relationship in the UI rather than treating them as independent.
 
 ### 4. Replace prototype placeholders
 - [x] `backend/app/data/zip_lookup.py` — approximate ZIP3 ranges → CMS county lookup (done). File now holds only state-marketplace routing data.

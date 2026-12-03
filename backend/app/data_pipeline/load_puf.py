@@ -62,6 +62,19 @@ def _money(value: str) -> float | None:
         return None
 
 
+def _deductible(row: dict, scope: str) -> float | None:
+    """Headline in-network deductible for `scope` ('Individual' or
+    'FamilyPerGroup'). Plans with integrated medical+drug deductibles populate
+    the TEHB (total) column; plans that keep them separate leave TEHB empty and
+    carry the medical deductible in MEHB (137 TX plans). Fall back to MEHB so
+    the figure matches HealthCare.gov's headline deductible (= medical).
+
+    Explicit None check (not `or`) so a real $0 TEHB deductible isn't treated
+    as missing and overwritten by MEHB."""
+    tehb = _money(row.get(f"TEHBDedInnTier1{scope}"))
+    return tehb if tehb is not None else _money(row.get(f"MEHBDedInnTier1{scope}"))
+
+
 def _download(url: str) -> bytes:
     req = urllib.request.Request(url, headers={"User-Agent": "planfinder-data-loader"})
     with urllib.request.urlopen(req, timeout=120) as resp:
@@ -135,8 +148,8 @@ def _load_plans(conn: sqlite3.Connection, zip_bytes: bytes, states: set[str]) ->
                 r.get("PlanType"),
                 r.get("MetalLevel"),
                 r.get("CSRVariationType"),
-                _money(r.get("TEHBDedInnTier1Individual")),
-                _money(r.get("TEHBDedInnTier1FamilyPerGroup")),
+                _deductible(r, "Individual"),
+                _deductible(r, "FamilyPerGroup"),
                 _money(r.get("TEHBInnTier1IndividualMOOP")),
                 _money(r.get("TEHBInnTier1FamilyPerGroupMOOP")),
                 r.get("IsHSAEligible"),

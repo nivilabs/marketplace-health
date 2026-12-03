@@ -333,9 +333,10 @@ export default function PreferencesScreen() {
       </button>
 
       {saved && (
-        <p className="rounded-md bg-emerald-50 p-3 text-sm text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200">
-          Saved. The results screen isn't built yet — it needs the CMS plan data loaded. This is
-          where your Top 3 and Top 10 will go.
+        <p className="rounded-md border border-accent bg-accent-soft p-3 text-sm text-ink">
+          Preferences saved. The <strong>Results</strong> screen is coming next — it'll show your
+          Top 3 plans with premium, deductible, out-of-pocket max, and whether each keeps your
+          doctors and medicines. (Being built now — needs the plan-pricing step.)
         </p>
       )}
 

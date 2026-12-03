@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { Link, useNavigate } from "react-router-dom"
+import { useNavigate } from "react-router-dom"
 import Autocomplete from "../components/Autocomplete"
 import { fetchDoctors, fetchMedicines, type DoctorResult, type MedicineResult } from "../lib/api"
 import { loadHousehold, saveHousehold, type NamedPick, type Person } from "../lib/household"
@@ -25,7 +25,6 @@ export default function FamilyScreen() {
     stored.everyoneOnApplication ?? false,
   )
   const [error, setError] = useState<string | null>(null)
-  const [saved, setSaved] = useState(false)
 
   // Doctor search is per-ZIP (CMS requires it); set back on screen 1.
   const zip = stored.zip ?? ""
@@ -35,14 +34,12 @@ export default function FamilyScreen() {
   function updatePerson(id: string, patch: Partial<Person>) {
     setPeople((prev) => prev.map((p) => (p.id === id ? { ...p, ...patch } : p)))
     setError(null)
-    setSaved(false)
   }
 
   function removePerson(id: string) {
     if (people.length <= 1) return
     setPeople((prev) => prev.filter((p) => p.id !== id))
     setError(null)
-    setSaved(false)
   }
 
   function addPick(personId: string, field: "doctors" | "medicines", pick: NamedPick) {
@@ -57,7 +54,6 @@ export default function FamilyScreen() {
       }),
     )
     setError(null)
-    setSaved(false)
   }
 
   function togglePick(personId: string, field: "doctors" | "medicines", index: number) {
@@ -69,19 +65,15 @@ export default function FamilyScreen() {
         return { ...p, [field]: next }
       }),
     )
-    setSaved(false)
   }
 
   function removePick(personId: string, field: "doctors" | "medicines", index: number) {
     setPeople((prev) =>
       prev.map((p) => (p.id === personId ? { ...p, [field]: p[field].filter((_, i) => i !== index) } : p)),
     )
-    setSaved(false)
   }
 
   function handleContinue() {
-    setSaved(false)
-
     for (const person of people) {
       const label = personLabel(people, person)
       if (person.age === undefined || Number.isNaN(person.age) || person.age < 0 || person.age > 120) {
@@ -101,7 +93,7 @@ export default function FamilyScreen() {
 
     setError(null)
     saveHousehold({ people, everyoneOnApplication })
-    setSaved(true)
+    navigate("/preferences")
   }
 
   function pickChips(person: Person, field: "doctors" | "medicines") {
@@ -284,7 +276,6 @@ export default function FamilyScreen() {
           onChange={(e) => {
             setEveryoneOnApplication(e.target.checked)
             setError(null)
-            setSaved(false)
           }}
         />
         <span className="text-sm text-ink">
@@ -302,16 +293,6 @@ export default function FamilyScreen() {
       {error && (
         <p className="rounded-md bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200">
           {error}
-        </p>
-      )}
-
-      {saved && !error && (
-        <p className="rounded-md bg-emerald-50 p-3 text-sm text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200">
-          Saved.{" "}
-          <Link to="/preferences" className="underline">
-            Continue to preferences
-          </Link>
-          .
         </p>
       )}
     </main>

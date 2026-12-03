@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react"
-import { Link } from "react-router-dom"
+import { useNavigate } from "react-router-dom"
 import { fetchLinks, fetchStart, type LinksInfo } from "../lib/api"
 import { loadHousehold, saveHousehold } from "../lib/household"
 
 type Choice = "marketplace" | "medicare" | "medicaid" | "state-exchange"
 
 export default function StartScreen() {
+  const navigate = useNavigate()
   // Restored from storage, not just reset to "" — otherwise navigating away
   // (e.g. to /tax-credit) and back loses whatever ZIP the user already typed.
   const [zip, setZip] = useState(() => loadHousehold().zip ?? "")
@@ -13,7 +14,6 @@ export default function StartScreen() {
   const [loading, setLoading] = useState(false)
   const [links, setLinks] = useState<LinksInfo | null>(null)
   const [result, setResult] = useState<
-    | { kind: "continue" }
     | { kind: "not-launched"; state: string }
     | { kind: "invalid-zip" }
     | { kind: "network-error" }
@@ -91,7 +91,7 @@ export default function StartScreen() {
       return
     }
 
-    setResult({ kind: "continue" })
+    navigate("/tax-credit")
   }
 
   const choices: { id: Choice; label: string; hint: string }[] = [
@@ -212,16 +212,6 @@ export default function StartScreen() {
         <p className="rounded-md bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200">
           {result.state} uses HealthCare.gov, but this beta only covers Texas so far.
           More states are coming soon.
-        </p>
-      )}
-
-      {result?.kind === "continue" && (
-        <p className="rounded-md bg-emerald-50 p-3 text-sm text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200">
-          ZIP confirmed for Texas.{" "}
-          <Link to="/tax-credit" className="underline">
-            Continue to your tax credit
-          </Link>
-          .
         </p>
       )}
     </main>

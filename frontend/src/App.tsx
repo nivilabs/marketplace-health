@@ -1,5 +1,6 @@
 import { BrowserRouter, Route, Routes } from "react-router-dom"
 import Header from "./components/Header"
+import StepNav from "./components/StepNav"
 import AboutScreen from "./screens/AboutScreen"
 import FamilyScreen from "./screens/FamilyScreen"
 import PreferencesScreen from "./screens/PreferencesScreen"
@@ -10,13 +11,18 @@ export default function App() {
   return (
     <BrowserRouter>
       <Header />
-      <Routes>
-        <Route path="/" element={<StartScreen />} />
-        <Route path="/tax-credit" element={<TaxCreditScreen />} />
-        <Route path="/family" element={<FamilyScreen />} />
-        <Route path="/preferences" element={<PreferencesScreen />} />
-        <Route path="/about" element={<AboutScreen />} />
-      </Routes>
+      <div className="flex">
+        <StepNav />
+        <div className="min-w-0 flex-1">
+          <Routes>
+            <Route path="/" element={<StartScreen />} />
+            <Route path="/tax-credit" element={<TaxCreditScreen />} />
+            <Route path="/family" element={<FamilyScreen />} />
+            <Route path="/preferences" element={<PreferencesScreen />} />
+            <Route path="/about" element={<AboutScreen />} />
+          </Routes>
+        </div>
+      </div>
     </BrowserRouter>
   )
 }

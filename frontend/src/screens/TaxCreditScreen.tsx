@@ -18,7 +18,6 @@ export default function TaxCreditScreen() {
     stored.creditToUse !== undefined ? String(stored.creditToUse) : "",
   )
   const [error, setError] = useState<string | null>(null)
-  const [saved, setSaved] = useState(false)
 
   const csrOptions: { id: Csr; label: string }[] = [
     { id: "yes", label: "Yes" },
@@ -27,8 +26,6 @@ export default function TaxCreditScreen() {
   ]
 
   function handleContinue() {
-    setSaved(false)
-
     const credit = Number(monthlyCredit)
     if (monthlyCredit.trim() === "" || Number.isNaN(credit) || credit < 0) {
       setError("Enter the monthly amount from your eligibility notice (0 or more).")
@@ -56,7 +53,7 @@ export default function TaxCreditScreen() {
       useLessThanFull: useLess,
       creditToUse: useLess ? toUse : undefined,
     })
-    setSaved(true)
+    navigate("/family")
   }
 
   return (
@@ -105,7 +102,6 @@ export default function TaxCreditScreen() {
             onChange={(e) => {
               setMonthlyCredit(e.target.value.replace(/[^\d.]/g, ""))
               setError(null)
-              setSaved(false)
             }}
             placeholder="0"
             className="w-full rounded-md border border-line bg-surface py-2 pl-7 pr-3 text-ink"
@@ -133,7 +129,6 @@ export default function TaxCreditScreen() {
                 onChange={() => {
                   setCsr(o.id)
                   setError(null)
-                  setSaved(false)
                 }}
               />
               {o.label}
@@ -150,7 +145,6 @@ export default function TaxCreditScreen() {
           onChange={(e) => {
             setUseLess(e.target.checked)
             setError(null)
-            setSaved(false)
           }}
         />
         <span>
@@ -177,7 +171,6 @@ export default function TaxCreditScreen() {
               onChange={(e) => {
                 setCreditToUse(e.target.value.replace(/[^\d.]/g, ""))
                 setError(null)
-                setSaved(false)
               }}
               placeholder="0"
               className="w-full rounded-md border border-line bg-surface py-2 pl-7 pr-3 text-ink"
@@ -196,16 +189,6 @@ export default function TaxCreditScreen() {
       {error && (
         <p className="rounded-md bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200">
           {error}
-        </p>
-      )}
-
-      {saved && !error && (
-        <p className="rounded-md bg-emerald-50 p-3 text-sm text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200">
-          Saved.{" "}
-          <Link to="/family" className="underline">
-            Continue to family members
-          </Link>
-          .
         </p>
       )}
 

@@ -1,0 +1,231 @@
+import { useEffect, useState } from "react"
+import { Link, useNavigate } from "react-router-dom"
+import {
+  fetchRecommend,
+  type PlanOut,
+  type RecommendRequest,
+  type RecommendResponse,
+  type Top3Pick,
+} from "../lib/api"
+import { loadHousehold } from "../lib/household"
+
+const money = (n: number) => `$${Math.round(n).toLocaleString()}`
+const PICK_LABEL: Record<Top3Pick["pick"], string> = {
+  best_match: "Best match",
+  lowest_cost: "Lowest cost",
+  best_protection: "Best protection",
+}
+
+function buildRequest(): { body: RecommendRequest | null; problem: string | null } {
+  const h = loadHousehold()
+  if (!h.zip) return { body: null, problem: "Start by entering your ZIP code." }
+  const members = (h.people ?? [])
+    .filter((p) => p.age !== undefined)
+    .map((p) => ({ age: p.age as number, tobacco: !!p.tobacco }))
+  if (members.length === 0) return { body: null, problem: "Add your family members first." }
+
+  const aptc =
+    h.useLessThanFull && h.creditToUse !== undefined ? h.creditToUse : h.monthlyTaxCredit ?? 0
+  const prefs = h.preferences
+  return {
+    problem: null,
+    body: {
+      zip: h.zip,
+      monthly_aptc: aptc,
+      members,
+      deductible_target: prefs?.deductible,
+      oop_max_target: prefs?.oopMax,
+      deductible_strict: prefs?.deductibleStrict,
+      oop_max_strict: prefs?.oopMaxStrict,
+      weights: prefs?.weights,
+    },
+  }
+}
+
+function PlanCard({ pick }: { pick: Top3Pick }) {
+  const p = pick.plan
+  return (
+    <div className="grid gap-2 rounded-lg border border-line bg-surface p-4 shadow-sm">
+      <span className="w-fit rounded-full bg-accent px-2 py-0.5 text-xs font-medium text-accent-ink">
+        {PICK_LABEL[pick.pick]}
+      </span>
+      <div>
+        <div className="font-medium text-ink">{p.name}</div>
+        <div className="text-xs text-ink-muted">
+          {p.metal} · {p.plan_type}
+        </div>
+      </div>
+      <div>
+        <span className="font-display text-2xl font-semibold text-ink">{money(p.monthly_premium)}</span>
+        <span className="text-sm text-ink-muted">/mo after credit</span>
+      </div>
+      <p className="text-sm text-ink-muted">{pick.reason}</p>
+      <dl className="mt-1 grid gap-1 text-sm">
+        <Row label="Full premium" value={`${money(p.monthly_premium_full)}/mo`} />
+        <Row label="Deductible" value={p.deductible !== null ? money(p.deductible) : "—"} />
+        <Row label="Out-of-pocket max" value={p.moop !== null ? money(p.moop) : "—"} />
+        <Row label="HSA eligible" value={p.hsa_eligible === "Yes" ? "Yes" : "No"} />
+      </dl>
+    </div>
+  )
+}
+
+function Row({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex justify-between">
+      <dt className="text-ink-muted">{label}</dt>
+      <dd className="font-medium text-ink tabular-nums">{value}</dd>
+    </div>
+  )
+}
+
+export default function ResultsScreen() {
+  const navigate = useNavigate()
+  const [state, setState] = useState<
+    | { kind: "loading" }
+    | { kind: "incomplete"; message: string }
+    | { kind: "error"; message: string }
+    | { kind: "ok"; data: RecommendResponse }
+  >({ kind: "loading" })
+
+  useEffect(() => {
+    const { body, problem } = buildRequest()
+    if (!body) {
+      setState({ kind: "incomplete", message: problem ?? "Please complete the earlier steps." })
+      return
+    }
+    fetchRecommend(body).then((r) =>
+      r.ok ? setState({ kind: "ok", data: r.data }) : setState({ kind: "error", message: r.message }),
+    )
+  }, [])
+
+  return (
+    <>
+      {state.kind === "ok" && <SummaryStrip data={state.data} />}
+
+      <main className="mx-auto flex min-h-screen max-w-3xl flex-col gap-6 px-4 py-8">
+        <button onClick={() => navigate("/preferences")} className="w-fit text-sm text-accent hover:underline">
+          &larr; Back to preferences
+        </button>
+
+        <header className="space-y-1">
+          <h1 className="font-display text-3xl font-semibold tracking-tight text-ink">Your plans</h1>
+          {state.kind === "ok" && (
+            <p className="text-sm text-ink-muted">
+              {state.data.priced} plans in {state.data.county}
+              {state.data.removed > 0 ? ` · ${state.data.removed} removed by your strict limits` : ""}
+            </p>
+          )}
+        </header>
+
+        {state.kind === "loading" && <p className="text-sm text-ink-muted">Finding your plans…</p>}
+
+        {state.kind === "incomplete" && (
+          <p className="rounded-md bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200">
+            {state.message}{" "}
+            <Link to="/" className="underline">
+              Start here
+            </Link>
+            .
+          </p>
+        )}
+
+        {state.kind === "error" && (
+          <p className="rounded-md bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200">
+            {state.message}
+          </p>
+        )}
+
+        {state.kind === "ok" && (
+          <>
+            <p className="rounded-md border border-line bg-accent-soft p-3 text-sm text-ink">
+              Doctor &amp; medicine coverage checks are coming next — for now these rank on price and
+              cost-sharing (deductible, out-of-pocket max). Always confirm your plan covers your
+              doctors and drugs before enrolling.
+            </p>
+
+            <section className="grid gap-3 sm:grid-cols-3">
+              {state.data.top3.map((t) => (
+                <PlanCard key={t.pick} pick={t} />
+              ))}
+            </section>
+
+            <section>
+              <h2 className="mb-2 font-display text-xl font-semibold text-ink">Top 10</h2>
+              <div className="overflow-x-auto rounded-lg border border-line">
+                <table className="w-full text-sm">
+                  <thead className="bg-surface text-left text-ink-muted">
+                    <tr>
+                      <th className="px-3 py-2 font-medium">Plan</th>
+                      <th className="px-3 py-2 font-medium">Metal</th>
+                      <th className="px-3 py-2 text-right font-medium">You pay/mo</th>
+                      <th className="px-3 py-2 text-right font-medium">Deductible</th>
+                      <th className="px-3 py-2 text-right font-medium">OOP max</th>
+                      <th className="px-3 py-2 text-right font-medium">Match</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {state.data.top10.map((p: PlanOut) => (
+                      <tr key={p.plan_id} className="border-t border-line">
+                        <td className="px-3 py-2 text-ink">{p.name}</td>
+                        <td className="px-3 py-2 text-ink-muted">{p.metal}</td>
+                        <td className="px-3 py-2 text-right font-medium text-ink tabular-nums">
+                          {money(p.monthly_premium)}
+                        </td>
+                        <td className="px-3 py-2 text-right text-ink-muted tabular-nums">
+                          {p.deductible !== null ? money(p.deductible) : "—"}
+                        </td>
+                        <td className="px-3 py-2 text-right text-ink-muted tabular-nums">
+                          {p.moop !== null ? money(p.moop) : "—"}
+                        </td>
+                        <td className="px-3 py-2 text-right text-ink-muted tabular-nums">{p.score}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+
+            <p className="text-xs text-ink-muted">
+              Information only. Not affiliated with HealthCare.gov or CMS. Enroll at HealthCare.gov.
+            </p>
+          </>
+        )}
+      </main>
+    </>
+  )
+}
+
+function SummaryStrip({ data }: { data: RecommendResponse }) {
+  const best = data.top3.find((t) => t.pick === "best_match")?.plan
+  const youPay = best ? best.monthly_premium : null
+  const covered = youPay === 0
+  return (
+    <div className="sticky top-16 z-30 border-b border-line bg-canvas">
+      <div className="mx-auto grid max-w-3xl grid-cols-3 gap-3 px-4 py-3">
+        <Tile label="Monthly tax credit" value={`${money(data.monthly_aptc)}/mo`} tone="good" />
+        <Tile label="Plans found" value={String(data.priced)} />
+        <Tile
+          label="Best match, you pay"
+          value={youPay !== null ? `${money(youPay)}/mo` : "—"}
+          tone={covered ? "good" : youPay !== null && youPay > data.monthly_aptc ? "warn" : undefined}
+        />
+      </div>
+    </div>
+  )
+}
+
+function Tile({ label, value, tone }: { label: string; value: string; tone?: "good" | "warn" }) {
+  const toneClass =
+    tone === "good"
+      ? "text-emerald-700 dark:text-emerald-300"
+      : tone === "warn"
+        ? "text-amber-700 dark:text-amber-300"
+        : "text-ink"
+  return (
+    <div className="rounded-md border border-line bg-surface px-3 py-2 text-center">
+      <div className="text-xs text-ink-muted">{label}</div>
+      <div className={`font-display text-lg font-semibold tabular-nums ${toneClass}`}>{value}</div>
+    </div>
+  )
+}

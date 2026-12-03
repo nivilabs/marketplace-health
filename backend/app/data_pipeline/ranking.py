@@ -1,0 +1,202 @@
+"""Rank plans for a household: price every plan from the local DB, score
+against the user's preferences, pick Top 3 / Top 10.
+
+This first pass scores on **cost** (net premium) and **slider fit**
+(deductible / out-of-pocket max vs targets). Two score components are
+placeholders until their data lands: nice-to-have coverage (needs the live
+doctor/drug coverage checks) and quality (needs the CMS star-rating PUF) —
+both contribute a neutral 50 for now. Expected out-of-pocket (for the
+yearly-cost estimate) needs the Benefits & Cost-Sharing PUF; until then
+yearly cost = 12 × net premium.
+"""
+
+import sqlite3
+from dataclasses import dataclass, field
+
+from app.data_pipeline.premiums import Member, age_band, net_premium
+
+NEUTRAL = 50.0  # placeholder score for not-yet-implemented components
+
+
+@dataclass
+class Weights:
+    cost: float = 45
+    sliderFit: float = 35
+    niceToHave: float = 10
+    quality: float = 10
+
+
+@dataclass
+class Prefs:
+    deductible_target: float | None = None
+    oop_max_target: float | None = None
+    deductible_strict: bool = False
+    oop_max_strict: bool = False
+    weights: Weights = field(default_factory=Weights)
+
+
+@dataclass
+class ScoredPlan:
+    plan_id: str
+    name: str
+    issuer_id: str
+    metal: str
+    plan_type: str | None
+    monthly_premium: float  # net (after APTC)
+    monthly_premium_full: float  # gross
+    yearly_cost: float
+    deductible: float | None
+    moop: float | None
+    hsa_eligible: str | None
+    score: float = 0.0
+
+
+def _rate_map(conn: sqlite3.Connection, rating_area: str, bands: set[str]) -> dict:
+    """One query: {(scid, age_band): (base_rate, tobacco_rate)} for this area."""
+    placeholders = ",".join("?" for _ in bands)
+    rows = conn.execute(
+        f"SELECT standard_component_id, age, individual_rate, individual_tobacco_rate "
+        f"FROM rates WHERE rating_area = ? AND age IN ({placeholders})",
+        [rating_area, *bands],
+    ).fetchall()
+    return {(r["standard_component_id"], r["age"]): (r["individual_rate"], r["individual_tobacco_rate"]) for r in rows}
+
+
+def _gross_from_map(rate_map: dict, scid: str, members: list[Member]) -> float | None:
+    adults = [m for m in members if m.age >= 21]
+    children = sorted((m for m in members if m.age < 21), key=lambda m: m.age, reverse=True)
+    charged = adults + children[:3]
+    if not charged:
+        return None
+    total = 0.0
+    for m in charged:
+        pair = rate_map.get((scid, age_band(m.age)))
+        if pair is None:
+            return None
+        base, tob = pair
+        rate = tob if (m.tobacco and tob is not None) else base
+        if rate is None:
+            return None
+        total += rate
+    return round(total, 2)
+
+
+def _candidate_plans(conn: sqlite3.Connection) -> list[sqlite3.Row]:
+    # One row per plan (the base/standard CSR variant). Catastrophic plans can't
+    # use the premium tax credit, so they're out of scope here.
+    return conn.execute(
+        "SELECT standard_component_id, plan_id, plan_marketing_name, issuer_id, metal_level, "
+        "plan_type, deductible_individual, moop_individual, hsa_eligible FROM plans "
+        "WHERE csr_variation_type LIKE '%Standard%' AND metal_level != 'Catastrophic' "
+        "GROUP BY standard_component_id"
+    ).fetchall()
+
+
+def rank(
+    conn: sqlite3.Connection,
+    rating_area: str,
+    members: list[Member],
+    monthly_aptc: float,
+    prefs: Prefs,
+) -> tuple[list[ScoredPlan], int]:
+    """Returns (ranked plans, removed_count)."""
+    bands = {age_band(m.age) for m in members}
+    rate_map = _rate_map(conn, rating_area, bands)
+
+    priced: list[ScoredPlan] = []
+    removed = 0
+    for p in _candidate_plans(conn):
+        gross = _gross_from_map(rate_map, p["standard_component_id"], members)
+        if gross is None:
+            continue  # plan not offered in this area — not "removed", just absent
+
+        ded = p["deductible_individual"]
+        moop = p["moop_individual"]
+        # Strict sliders are hard filters.
+        if prefs.deductible_strict and prefs.deductible_target is not None and ded is not None and ded > prefs.deductible_target:
+            removed += 1
+            continue
+        if prefs.oop_max_strict and prefs.oop_max_target is not None and moop is not None and moop > prefs.oop_max_target:
+            removed += 1
+            continue
+
+        net = net_premium(gross, monthly_aptc)
+        priced.append(
+            ScoredPlan(
+                plan_id=p["plan_id"],
+                name=p["plan_marketing_name"],
+                issuer_id=p["issuer_id"],
+                metal=p["metal_level"],
+                plan_type=p["plan_type"],
+                monthly_premium=net,
+                monthly_premium_full=gross,
+                yearly_cost=round(net * 12, 2),
+                deductible=ded,
+                moop=moop,
+                hsa_eligible=p["hsa_eligible"],
+            )
+        )
+
+    if not priced:
+        return [], removed
+
+    min_yearly = min(p.yearly_cost for p in priced) or 1.0
+    w = prefs.weights
+    w_total = max(1.0, w.cost + w.sliderFit + w.niceToHave + w.quality)
+    for p in priced:
+        cost_score = 100.0 * min_yearly / p.yearly_cost if p.yearly_cost else 100.0
+        fit = _slider_fit(p, prefs)
+        p.score = round(
+            (w.cost * cost_score + w.sliderFit * fit + w.niceToHave * NEUTRAL + w.quality * NEUTRAL)
+            / w_total,
+            1,
+        )
+
+    priced.sort(key=lambda p: p.score, reverse=True)
+    return priced, removed
+
+
+def _slider_fit(p: ScoredPlan, prefs: Prefs) -> float:
+    fit = 100.0
+    if prefs.deductible_target is not None and p.deductible is not None and p.deductible > prefs.deductible_target:
+        over = (p.deductible - prefs.deductible_target) / max(prefs.deductible_target, 1.0)
+        fit -= min(50.0, over * 50.0)
+    if prefs.oop_max_target is not None and p.moop is not None and p.moop > prefs.oop_max_target:
+        over = (p.moop - prefs.oop_max_target) / max(prefs.oop_max_target, 1.0)
+        fit -= min(50.0, over * 50.0)
+    return max(0.0, fit)
+
+
+def pick_top3(ranked: list[ScoredPlan]) -> list[tuple[str, str, ScoredPlan]]:
+    """(pick_id, reason, plan) for Best match / Lowest cost / Best protection,
+    no duplicates."""
+    if not ranked:
+        return []
+    picks: list[tuple[str, str, ScoredPlan]] = []
+    used: set[str] = set()
+
+    best = ranked[0]
+    picks.append(("best_match", "Highest overall match for your preferences and budget.", best))
+    used.add(best.plan_id)
+
+    cheapest = min((p for p in ranked if p.plan_id not in used), key=lambda p: p.yearly_cost, default=None)
+    if cheapest:
+        delta = round(cheapest.yearly_cost - best.yearly_cost)
+        reason = (
+            f"About ${abs(delta):,}/year less than the best match."
+            if delta < 0
+            else "Lowest total yearly cost."
+        )
+        picks.append(("lowest_cost", reason, cheapest))
+        used.add(cheapest.plan_id)
+
+    protect_pool = [p for p in ranked if p.plan_id not in used and p.moop is not None and p.score >= 70]
+    if not protect_pool:
+        protect_pool = [p for p in ranked if p.plan_id not in used and p.moop is not None]
+    protection = min(protect_pool, key=lambda p: p.moop, default=None)
+    if protection:
+        picks.append(
+            ("best_protection", f"Lowest worst case - ${protection.moop:,.0f} out-of-pocket max.", protection)
+        )
+
+    return picks

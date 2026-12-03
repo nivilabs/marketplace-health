@@ -90,7 +90,6 @@ export default function PreferencesScreen() {
   const [loadError, setLoadError] = useState(false)
   const [prefs, setPrefs] = useState<Preferences | null>(null)
   const [showRanking, setShowRanking] = useState(false)
-  const [saved, setSaved] = useState(false)
 
   useEffect(() => {
     fetchProfiles()
@@ -129,14 +128,12 @@ export default function PreferencesScreen() {
       oopMax: p.targets.oopMax,
       weights: p.weights,
     })
-    setSaved(false)
   }
 
   // Moving any slider detaches from the named profile. (design doc)
   function setSlider(key: "copay" | "deductible" | "oopMax", value: number) {
     if (!prefs) return
     setPrefs({ ...prefs, [key]: value, profile: "custom" })
-    setSaved(false)
   }
 
   function resetWeights() {
@@ -144,7 +141,6 @@ export default function PreferencesScreen() {
     const base = prefs.profile === "custom" ? "medium" : prefs.profile
     const p = data.profiles.find((x) => x.id === base)
     if (p) setPrefs({ ...prefs, weights: p.weights })
-    setSaved(false)
   }
 
   if (loadError) {
@@ -216,7 +212,6 @@ export default function PreferencesScreen() {
           onValue={(v) => setSlider("copay", v)}
           onStrict={(b) => {
             setPrefs({ ...prefs, copayStrict: b })
-            setSaved(false)
           }}
         />
         <SliderRow
@@ -229,7 +224,6 @@ export default function PreferencesScreen() {
           onValue={(v) => setSlider("deductible", v)}
           onStrict={(b) => {
             setPrefs({ ...prefs, deductibleStrict: b })
-            setSaved(false)
           }}
         />
         <SliderRow
@@ -242,7 +236,6 @@ export default function PreferencesScreen() {
           onValue={(v) => setSlider("oopMax", v)}
           onStrict={(b) => {
             setPrefs({ ...prefs, oopMaxStrict: b })
-            setSaved(false)
           }}
         />
       </div>
@@ -266,7 +259,6 @@ export default function PreferencesScreen() {
                 checked={prefs.careLevel === c.id}
                 onChange={() => {
                   setPrefs({ ...prefs, careLevel: c.id })
-                  setSaved(false)
                 }}
               />
               {c.label}
@@ -306,7 +298,6 @@ export default function PreferencesScreen() {
                   value={prefs.weights[k]}
                   onChange={(e) => {
                     setPrefs({ ...prefs, weights: rebalance(prefs.weights, k, Number(e.target.value)) })
-                    setSaved(false)
                   }}
                   className="w-full accent-[var(--color-accent)]"
                 />
@@ -325,20 +316,12 @@ export default function PreferencesScreen() {
       <button
         onClick={() => {
           saveHousehold({ preferences: prefs })
-          setSaved(true)
+          navigate("/results")
         }}
         className="rounded-md bg-accent px-4 py-2 font-medium text-accent-ink hover:opacity-90"
       >
         See my plans
       </button>
-
-      {saved && (
-        <p className="rounded-md border border-accent bg-accent-soft p-3 text-sm text-ink">
-          Preferences saved. The <strong>Results</strong> screen is coming next — it'll show your
-          Top 3 plans with premium, deductible, out-of-pocket max, and whether each keeps your
-          doctors and medicines. (Being built now — needs the plan-pricing step.)
-        </p>
-      )}
 
       <p className="text-xs text-ink-muted">
         <Link to="/about" className="underline">

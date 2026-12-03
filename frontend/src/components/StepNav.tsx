@@ -7,6 +7,7 @@ const STEPS = [
   { path: "/tax-credit", label: "Tax credit" },
   { path: "/family", label: "Family" },
   { path: "/preferences", label: "Preferences" },
+  { path: "/results", label: "Results" },
 ]
 
 export default function StepNav() {
@@ -43,15 +44,6 @@ export default function StepNav() {
             </li>
           )
         })}
-        <li>
-          <span className="flex cursor-not-allowed items-center gap-3 rounded-md px-3 py-2 text-sm text-ink-muted opacity-60">
-            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-line text-xs">
-              5
-            </span>
-            Results
-            <span className="ml-auto text-xs">soon</span>
-          </span>
-        </li>
       </ol>
     </nav>
   )

@@ -121,6 +121,76 @@ export interface MedicineResult {
   route?: string
 }
 
+export interface PlanOut {
+  plan_id: string
+  name: string
+  issuer_id: string
+  metal: string
+  plan_type: string | null
+  monthly_premium: number
+  monthly_premium_full: number
+  yearly_cost: number
+  deductible: number | null
+  moop: number | null
+  hsa_eligible: string | null
+  score: number
+}
+
+export interface Top3Pick {
+  pick: "best_match" | "lowest_cost" | "best_protection"
+  reason: string
+  plan: PlanOut
+}
+
+export interface RecommendResponse {
+  rating_area: string
+  county: string
+  state: string
+  monthly_aptc: number
+  priced: number
+  removed: number
+  top3: Top3Pick[]
+  top10: PlanOut[]
+}
+
+export interface RecommendRequest {
+  zip: string
+  monthly_aptc: number
+  members: { age: number; tobacco: boolean }[]
+  deductible_target?: number
+  oop_max_target?: number
+  deductible_strict?: boolean
+  oop_max_strict?: boolean
+  weights?: { cost: number; sliderFit: number; niceToHave: number; quality: number }
+}
+
+export type RecommendResult =
+  | { ok: true; data: RecommendResponse }
+  | { ok: false; status: number; message: string }
+
+export async function fetchRecommend(body: RecommendRequest): Promise<RecommendResult> {
+  let response: Response
+  try {
+    response = await fetch(`${API_BASE_URL}/v1/plans/recommend`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    })
+  } catch {
+    return { ok: false, status: 0, message: "We couldn't reach the server. Please try again." }
+  }
+  if (!response.ok) {
+    let detail = "Something went wrong."
+    try {
+      detail = (await response.json()).detail ?? detail
+    } catch {
+      /* ignore */
+    }
+    return { ok: false, status: response.status, message: detail }
+  }
+  return { ok: true, data: await response.json() }
+}
+
 export async function fetchDoctors(q: string, zip: string): Promise<DoctorResult[]> {
   const url = `${API_BASE_URL}/v1/doctors?q=${encodeURIComponent(q)}&zip=${encodeURIComponent(zip)}`
   const response = await fetch(url)

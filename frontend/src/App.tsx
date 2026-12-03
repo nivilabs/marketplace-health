@@ -4,6 +4,7 @@ import StepNav from "./components/StepNav"
 import AboutScreen from "./screens/AboutScreen"
 import FamilyScreen from "./screens/FamilyScreen"
 import PreferencesScreen from "./screens/PreferencesScreen"
+import ResultsScreen from "./screens/ResultsScreen"
 import StartScreen from "./screens/StartScreen"
 import TaxCreditScreen from "./screens/TaxCreditScreen"
 
@@ -19,6 +20,7 @@ export default function App() {
             <Route path="/tax-credit" element={<TaxCreditScreen />} />
             <Route path="/family" element={<FamilyScreen />} />
             <Route path="/preferences" element={<PreferencesScreen />} />
+            <Route path="/results" element={<ResultsScreen />} />
             <Route path="/about" element={<AboutScreen />} />
           </Routes>
         </div>

@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.v1 import plans, profiles, start, typeahead
+from app.api.v1 import plans, profiles, recommend, start, typeahead
 from app.data_pipeline import store
 from app.version import SERVER_BUILD_DATE, SERVER_VERSION
 
@@ -38,6 +38,7 @@ app.include_router(start.router, prefix="/v1", tags=["start"])
 app.include_router(profiles.router, prefix="/v1", tags=["profiles"])
 app.include_router(typeahead.router, prefix="/v1", tags=["typeahead"])
 app.include_router(plans.router, prefix="/v1", tags=["plans"])
+app.include_router(recommend.router, prefix="/v1", tags=["recommend"])
 
 
 @app.get("/health")

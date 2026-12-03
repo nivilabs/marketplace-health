@@ -22,12 +22,18 @@ export interface StartLinks {
   state_marketplace: { name: string; url: string } | null
 }
 
+export interface County {
+  name: string
+  fips: string
+}
+
 export interface StartResponse {
   zip: string
   state: string
   state_name: string
   uses_healthcare_gov: boolean
   launched: boolean
+  counties: County[]
   links: StartLinks
 }
 

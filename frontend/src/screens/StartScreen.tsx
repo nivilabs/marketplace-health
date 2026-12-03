@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react"
+import { Link } from "react-router-dom"
 import { fetchLinks, fetchStart, type LinksInfo } from "../lib/api"
+import { saveHousehold } from "../lib/household"
 
 type Choice = "marketplace" | "medicare" | "medicaid" | "state-exchange"
 
@@ -87,6 +89,7 @@ export default function StartScreen() {
       return
     }
 
+    saveHousehold({ zip: digits })
     setResult({ kind: "continue" })
   }
 
@@ -211,8 +214,11 @@ export default function StartScreen() {
 
       {result?.kind === "continue" && (
         <p className="rounded-md bg-emerald-50 p-3 text-sm text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200">
-          ZIP confirmed for Texas. The next screen (tax credit) isn't built yet — this is where it
-          will go.
+          ZIP confirmed for Texas.{" "}
+          <Link to="/tax-credit" className="underline">
+            Continue to your tax credit
+          </Link>
+          .
         </p>
       )}
     </main>

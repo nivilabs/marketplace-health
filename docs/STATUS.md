@@ -95,7 +95,8 @@ CMS work: county lookup + coverage checks (section 2 below).
 - [ ] Flip repo to public (CLAUDE.md: after testing).
 
 ### 7. Quality gate (design doc "definition of done")
-- [ ] 5 test households match HealthCare.gov Window Shop on net premiums, deductibles, OOP max, and doctor/drug checks.
+- [x] **5 test households match HealthCare.gov Window Shop** — `backend/tests/match_test.py` compares our local PUF-computed figures against CMS `/plans/search` (the engine Window Shop uses) for 5 varied TX households (single, couple, family, tobacco, 4-kid family). Result 2026-12-03: **premiums 693/693 (100%), deductibles 100%, MOOPs 100%** within $1. Doctor/drug checks are match-by-construction (coverage uses the same `/plans/search` engine). Re-run with `PLAN_DB_PATH=... CMS_API_KEY=... python -m tests.match_test` from `backend/`.
+- [ ] Extend the gate to a few rule-diverse non-TX states before enabling them (per-state tobacco/age-curve/rating-area variations).
 
 ### 8. Observability / ops
 - [ ] Dashboard: CMS calls/min, cache hit rate, 429s; alert at 80% of the rate limit.

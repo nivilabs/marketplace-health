@@ -1,12 +1,14 @@
 import { useEffect, useState } from "react"
 import { Link } from "react-router-dom"
 import { fetchLinks, fetchStart, type LinksInfo } from "../lib/api"
-import { saveHousehold } from "../lib/household"
+import { loadHousehold, saveHousehold } from "../lib/household"
 
 type Choice = "marketplace" | "medicare" | "medicaid" | "state-exchange"
 
 export default function StartScreen() {
-  const [zip, setZip] = useState("")
+  // Restored from storage, not just reset to "" — otherwise navigating away
+  // (e.g. to /tax-credit) and back loses whatever ZIP the user already typed.
+  const [zip, setZip] = useState(() => loadHousehold().zip ?? "")
   const [choice, setChoice] = useState<Choice>("marketplace")
   const [loading, setLoading] = useState(false)
   const [links, setLinks] = useState<LinksInfo | null>(null)
@@ -89,7 +91,6 @@ export default function StartScreen() {
       return
     }
 
-    saveHousehold({ zip: digits })
     setResult({ kind: "continue" })
   }
 
@@ -159,7 +160,9 @@ export default function StartScreen() {
             maxLength={5}
             value={zip}
             onChange={(e) => {
-              setZip(e.target.value.replace(/\D/g, ""))
+              const digits = e.target.value.replace(/\D/g, "")
+              setZip(digits)
+              saveHousehold({ zip: digits })
               setResult(null)
             }}
             placeholder="78701"

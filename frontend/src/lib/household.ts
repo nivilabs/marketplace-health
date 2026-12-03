@@ -25,3 +25,7 @@ export function saveHousehold(patch: Partial<Household>): Household {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
   return next
 }
+
+export function clearHousehold(): void {
+  localStorage.removeItem(STORAGE_KEY)
+}

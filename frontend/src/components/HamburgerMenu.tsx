@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from "react"
-import { Link } from "react-router-dom"
+import { Link, useNavigate } from "react-router-dom"
+import { clearHousehold } from "../lib/household"
 
-// Only "About" today — the dropdown shape is here so more items (language
-// switch, etc.) can be added later without restructuring. Lives inside
-// Header.tsx, grouped with ThemeToggle.
+// The dropdown shape is here so more items (language switch, etc.) can be
+// added later without restructuring. Lives inside Header.tsx, grouped with
+// ThemeToggle.
 export default function HamburgerMenu() {
   const [open, setOpen] = useState(false)
   const containerRef = useRef<HTMLDivElement>(null)
+  const navigate = useNavigate()
 
   useEffect(() => {
     function onClickOutside(e: MouseEvent) {
@@ -17,6 +19,18 @@ export default function HamburgerMenu() {
     document.addEventListener("mousedown", onClickOutside)
     return () => document.removeEventListener("mousedown", onClickOutside)
   }, [])
+
+  function handleClearData() {
+    setOpen(false)
+    if (!window.confirm("Clear everything you've entered on this device? This can't be undone.")) {
+      return
+    }
+    clearHousehold()
+    navigate("/")
+    // Full reload so every screen's in-memory state (not just storage)
+    // resets cleanly, rather than trying to sync it across components.
+    window.location.reload()
+  }
 
   return (
     <div ref={containerRef} className="relative">
@@ -36,7 +50,7 @@ export default function HamburgerMenu() {
       {open && (
         <div
           role="menu"
-          className="absolute right-0 z-50 mt-2 w-40 overflow-hidden rounded-md border border-line bg-surface shadow-lg"
+          className="absolute right-0 z-50 mt-2 w-48 overflow-hidden rounded-md border border-line bg-surface shadow-lg"
         >
           <Link
             to="/about"
@@ -46,6 +60,13 @@ export default function HamburgerMenu() {
           >
             About
           </Link>
+          <button
+            role="menuitem"
+            onClick={handleClearData}
+            className="block w-full px-4 py-2 text-left text-sm text-ink hover:bg-accent-soft"
+          >
+            Clear my data
+          </button>
         </div>
       )}
     </div>

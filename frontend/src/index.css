@@ -1,10 +1,48 @@
 @import "tailwindcss";
 
+/* Manual toggle, not the OS media query — see ThemeToggle.tsx. Everything
+   using Tailwind's dark: variant now follows [data-theme="dark"] instead. */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/* Calm civic/health palette — a muted teal-blue accent, not Tailwind's
+   stock blue, with neutrals tinted toward the same hue rather than pure
+   gray. @theme turns each --color-* into matching bg-/text-/border-*
+   utilities (e.g. --color-accent -> bg-accent, text-accent, border-accent). */
+@theme {
+  --color-canvas: #f6f8f9;
+  --color-surface: #ffffff;
+  --color-line: #d9e2e6;
+  --color-ink: #13232b;
+  --color-ink-muted: #55666d;
+  --color-accent: #1c6e8c;
+  --color-accent-ink: #ffffff;
+  --color-accent-soft: #e3f0f4;
+
+  --font-display: ui-serif, Georgia, "Times New Roman", serif;
+  --font-body: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+:root[data-theme="dark"] {
+  --color-canvas: #0c1417;
+  --color-surface: #121c20;
+  --color-line: #253238;
+  --color-ink: #e8f0f2;
+  --color-ink-muted: #9bb0b7;
+  --color-accent: #6fc2dd;
+  --color-accent-ink: #07262f;
+  --color-accent-soft: #16333d;
+}
+
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
 }
 
 body {
   margin: 0;
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-family: var(--font-body);
+  background-color: var(--color-canvas);
+  color: var(--color-ink);
 }

@@ -14,14 +14,14 @@ export default function AboutScreen() {
   }, [])
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-2xl flex-col gap-6 px-4 py-10 text-slate-900 dark:text-slate-100">
-      <Link to="/" className="text-sm text-sky-600 hover:underline dark:text-sky-400">
+    <main className="mx-auto flex min-h-screen max-w-2xl flex-col gap-6 px-4 py-10 text-ink">
+      <Link to="/" className="text-sm text-accent hover:underline">
         &larr; Back
       </Link>
 
       <header className="space-y-2">
-        <h1 className="text-2xl font-semibold">About</h1>
-        <p className="text-sm text-slate-600 dark:text-slate-400">
+        <h1 className="font-display text-2xl font-semibold tracking-tight">About</h1>
+        <p className="text-sm text-ink-muted">
           Information only. Not affiliated with HealthCare.gov or CMS.
         </p>
       </header>
@@ -47,7 +47,7 @@ export default function AboutScreen() {
         </p>
       </section>
 
-      <section className="rounded-md border border-slate-300 p-3 text-sm text-slate-600 dark:border-slate-700 dark:text-slate-400">
+      <section className="rounded-md border border-line bg-surface p-3 text-sm text-ink-muted">
         {version === null && "Checking backend version…"}
         {version === "error" && "Backend version unavailable right now."}
         {version && version !== "error" && (

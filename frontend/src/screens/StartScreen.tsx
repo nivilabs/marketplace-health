@@ -101,10 +101,12 @@ export default function StartScreen() {
   ]
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-2xl flex-col gap-6 px-4 py-10 text-slate-900 dark:text-slate-100">
+    <main className="mx-auto flex min-h-screen max-w-2xl flex-col gap-6 px-4 py-10">
       <header className="space-y-2">
-        <h1 className="text-2xl font-semibold">What are you shopping for?</h1>
-        <p className="text-sm text-slate-600 dark:text-slate-400">
+        <h1 className="font-display text-3xl font-semibold tracking-tight text-ink">
+          What are you shopping for?
+        </h1>
+        <p className="text-sm text-ink-muted">
           We don't ask for names or income. Nothing you enter is saved on our servers.
         </p>
       </header>
@@ -114,17 +116,15 @@ export default function StartScreen() {
         {choices.map((c) => (
           <label
             key={c.id}
-            className={`cursor-pointer rounded-lg border p-4 transition-colors ${
-              choice === c.id
-                ? "border-sky-500 bg-sky-50 dark:border-sky-400 dark:bg-sky-950"
-                : "border-slate-300 dark:border-slate-700"
+            className={`cursor-pointer rounded-lg border p-4 shadow-sm transition-colors ${
+              choice === c.id ? "border-accent bg-accent-soft" : "border-line bg-surface"
             }`}
           >
             <div className="flex items-start gap-3">
               <input
                 type="radio"
                 name="choice"
-                className="mt-1"
+                className="mt-1 accent-[var(--color-accent)]"
                 checked={choice === c.id}
                 onChange={() => {
                   setChoice(c.id)
@@ -132,8 +132,8 @@ export default function StartScreen() {
                 }}
               />
               <span>
-                <span className="block font-medium">{c.label}</span>
-                <span className="block text-sm text-slate-600 dark:text-slate-400">{c.hint}</span>
+                <span className="block font-medium text-ink">{c.label}</span>
+                <span className="block text-sm text-ink-muted">{c.hint}</span>
               </span>
             </div>
           </label>
@@ -142,7 +142,7 @@ export default function StartScreen() {
 
       {(choice === "marketplace" || choice === "state-exchange") && (
         <div className="grid gap-1">
-          <label htmlFor="zip" className="text-sm font-medium">
+          <label htmlFor="zip" className="text-sm font-medium text-ink">
             ZIP code
           </label>
           <input
@@ -155,7 +155,7 @@ export default function StartScreen() {
               setResult(null)
             }}
             placeholder="78701"
-            className="w-32 rounded-md border border-slate-300 px-3 py-2 dark:border-slate-700 dark:bg-slate-900"
+            className="w-32 rounded-md border border-line bg-surface px-3 py-2 text-ink"
           />
         </div>
       )}
@@ -163,7 +163,7 @@ export default function StartScreen() {
       <button
         onClick={handleContinue}
         disabled={loading}
-        className="rounded-md bg-sky-600 px-4 py-2 font-medium text-white hover:bg-sky-700 disabled:opacity-60"
+        className="rounded-md bg-accent px-4 py-2 font-medium text-accent-ink hover:opacity-90 disabled:opacity-60"
       >
         {loading ? "Checking…" : "Continue"}
       </button>

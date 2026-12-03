@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react"
 import { Link } from "react-router-dom"
 
-// Site-wide menu, top-right. Only "About" today — the dropdown shape is
-// here so more items (language switch, theme toggle, etc.) can be added
-// later without restructuring.
+// Only "About" today — the dropdown shape is here so more items (language
+// switch, etc.) can be added later without restructuring. Lives inside
+// Header.tsx, grouped with ThemeToggle.
 export default function HamburgerMenu() {
   const [open, setOpen] = useState(false)
   const containerRef = useRef<HTMLDivElement>(null)
@@ -19,12 +19,12 @@ export default function HamburgerMenu() {
   }, [])
 
   return (
-    <div ref={containerRef} className="fixed right-4 top-4 z-50">
+    <div ref={containerRef} className="relative">
       <button
         onClick={() => setOpen((o) => !o)}
         aria-label="Menu"
         aria-expanded={open}
-        className="flex h-10 w-10 items-center justify-center rounded-md border border-slate-300 bg-white text-slate-700 shadow-sm hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+        className="flex h-10 w-10 items-center justify-center rounded-md border border-line bg-surface text-ink-muted shadow-sm hover:text-ink"
       >
         <svg width="18" height="14" viewBox="0 0 18 14" fill="none" aria-hidden="true">
           <path d="M0 1H18" stroke="currentColor" strokeWidth="2" />
@@ -36,13 +36,13 @@ export default function HamburgerMenu() {
       {open && (
         <div
           role="menu"
-          className="absolute right-0 mt-2 w-40 overflow-hidden rounded-md border border-slate-300 bg-white shadow-lg dark:border-slate-700 dark:bg-slate-900"
+          className="absolute right-0 z-50 mt-2 w-40 overflow-hidden rounded-md border border-line bg-surface shadow-lg"
         >
           <Link
             to="/about"
             role="menuitem"
             onClick={() => setOpen(false)}
-            className="block px-4 py-2 text-sm text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+            className="block px-4 py-2 text-sm text-ink hover:bg-accent-soft"
           >
             About
           </Link>

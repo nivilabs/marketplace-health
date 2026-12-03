@@ -4,7 +4,16 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>frontend</title>
+    <title>Marketplace Health — Plan Finder</title>
+    <script>
+      // Runs before paint so a returning dark-mode user doesn't see a light
+      // flash. Default (no stored choice) is light, per product decision —
+      // this deliberately does not consult prefers-color-scheme.
+      (function () {
+        var stored = localStorage.getItem("theme")
+        if (stored === "dark") document.documentElement.setAttribute("data-theme", "dark")
+      })()
+    </script>
   </head>
   <body>
     <div id="root"></div>

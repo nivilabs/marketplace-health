@@ -22,6 +22,7 @@ class DataVersion(BaseModel):
     loaded_at: str | None = None
     plan_rows: str | None = None
     rate_rows: str | None = None
+    benefit_rows: str | None = None
     error: str | None = None
 
 
@@ -37,6 +38,7 @@ def data_version() -> DataVersion:
         loaded_at=m.get("loaded_at"),
         plan_rows=m.get("plan_rows"),
         rate_rows=m.get("rate_rows"),
+        benefit_rows=m.get("benefit_rows"),
         error=st.get("error"),
     )
 

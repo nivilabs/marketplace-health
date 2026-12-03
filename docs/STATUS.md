@@ -3,7 +3,7 @@
 Living tracker of what's built vs. what's left. The full design is in
 [design.md](design.md); this is the "where are we" companion. Dates are absolute.
 
-Last updated: 2026-12-03 (Results screen live — real premiums + Top 3/10).
+Last updated: 2026-12-03 (Compare + coverage matching live; all 6 screens up).
 
 **Nationwide note:** the loader's state list is a parameter — TX now (for the
 5-household match-test gate), widen to all HealthCare.gov states later. "USA-wide"
@@ -21,12 +21,14 @@ rating areas) are the real gate — validate per state before enabling.
 
 ## Done
 
-**Frontend** — Vite + React + TypeScript + Tailwind v4, 4 input screens built:
+**Frontend** — Vite + React + TypeScript + Tailwind v4, all 6 screens built:
 - Screen 1 Start — ZIP + "what are you shopping for", state-marketplace/Medicare/Medicaid link-outs (all via backend).
 - Screen 2 Tax credit — amount, Silver CSR question, "use less than full credit", help tip.
 - Screen 3 Family — Parent/Child rows, age, tobacco, doctor/medicine chips with Must-keep/Nice-to-have. Doctor/medicine entry is **live CMS autocomplete** (debounced, picks carry NPI/RxCUI).
-- Screen 4 Preferences — Low/Med/High profiles, sliders with Strict toggles, care level, foldable "How we rank" weights (auto-rebalance to 100).
-- Cross-cutting: light/dark theme toggle (default light), hamburger menu, About page, "Clear my data", all answers in `localStorage` only (no server storage).
+- Screen 4 Preferences — Low/Med/High profiles, sliders with Strict toggles, care level, metal filter, foldable "How we rank" weights (auto-rebalance to 100).
+- Screen 5 Results — sticky summary strip, Top 3 cards (net premium, deductible, OOP max, **✓/✗ keeps your doctors & medicines**, research doc links), Top 10 table with show-all, select-up-to-3-to-compare.
+- Screen 6 Compare — SBC-style benefits grid for up to 3 plans, per-plan coverage status, document links, **Enroll at HealthCare.gov**.
+- Cross-cutting: left step-nav, sticky header, light/dark toggle (default light), hamburger menu, About page, "Clear my data", all answers in `localStorage` only (no server storage).
 
 **Backend** — FastAPI on Azure Container Apps (`planfinder-api`, min-replicas 1):
 - `GET /health`, `GET /version`
@@ -34,6 +36,9 @@ rating areas) are the real gate — validate per state before enabling.
 - `GET /v1/links` — Medicare/Medicaid link-outs
 - `GET /v1/profiles` — profile presets, slider config, default ranking weights, care levels
 - `GET /v1/doctors?q=&zip=`, `GET /v1/medicines?q=` — CMS autocomplete (NPI/RxCUI) via the throttled CMS client (`app/cms/`), key read from Key Vault
+- `GET /v1/data-version`, `GET /v1/plans/sample`, protected `POST /v1/data/refresh` — local plan DB status/query/rebuild
+- `POST /v1/plans/recommend` — prices all TX plans locally, coverage-checks must-keeps live (CMS), scores, returns Top 3/10 + per-plan doc URLs + enroll_url
+- `POST /v1/plans/compare` — up to 3 plans, SBC-style benefits grid + coverage status
 
 **Infra & ops** — shares calendar-ocr's Azure footprint (RG `nivilabs-ocr-rg`, env `nivilabs-ocr-env`, ACR `nividockeracr`, Key Vault `nivilabs-ocr-kv`); OIDC deploy via Entra app `nivi-github-deploy`.
 - `.github/workflows/web_deploy.yml` — frontend auto-deploy on push to `frontend/**`
@@ -55,7 +60,7 @@ CMS work: county lookup + coverage checks (section 2 below).
 ### 1. CMS data pipeline (no key needed for the files themselves)
 - [x] **DB stood up**: SQLite on a persistent **Azure Files share** (`planfinderdata`/`plandata`), mounted into `planfinder-api` at `/data` (Container Apps local FS is ephemeral). Survives restarts — verified.
 - [x] **Load script** `app/data_pipeline/load_puf.py`: streams the Rate + Plan Attributes PUFs (keyless), filters by state (param — TX now), builds `meta`/`plans`/`rates`. Backend builds it in the background on startup if missing; `GET /v1/data-version`, `GET /v1/plans/sample`, protected `POST /v1/data/refresh`. Live: 2027 TX, 4,473 plans + 223,533 rates.
-- [ ] **Benefits & Cost-Sharing PUF** (per-benefit copays/coinsurance) — second load pass; needed for the compare table + OOP estimate.
+- [x] **Benefits & Cost-Sharing PUF** loaded (per-benefit copays/coinsurance; `benefits` table, ~15.4k TX rows) — powers the compare grid + expected-OOP scoring.
 - [x] Premium computation (`premiums.py`): per-member rate by age band + tobacco, CMS 3-oldest-children-under-21 rule, net = max(0, gross - APTC). ZIP→county→rating area via `rating_areas.py` (all 254 TX counties from CMS CCIIO).
 - [ ] Load a ZIP→county / county→rating-area crosswalk into the DB (Census/HUD for ZIP→county; CMS rating-area definitions — NOT bulk-scraping the live CMS API per ToS). Then `/v1/start` reads it locally instead of calling CMS per ZIP. Refresh with each yearly data load, not a cron. *(Decision 2026-12-03: fold into this pipeline; the 24h cache on the live CMS call is fine until then.)*
 - [ ] Scheduled monthly refresh workflow calling `POST /v1/data/refresh` (data updates ~yearly; monthly check is cheap).
@@ -66,15 +71,15 @@ CMS work: county lookup + coverage checks (section 2 below).
 - [x] Doctor autocomplete — `GET /v1/doctors?q=&zip=` → CMS `/providers/autocomplete` (NPI). Screen 3 now uses real debounced search; picks carry the NPI.
 - [x] Medicine autocomplete — `GET /v1/medicines?q=` → CMS `/drugs/autocomplete` (RxCUI). Screen 3 medicine search live; picks carry the RxCUI.
 - [x] Replace placeholder ZIP→state with CMS `/counties/by/zip/{zip}` in `GET /v1/start` — now returns authoritative state + county FIPS (array; ZIP can span counties). ZIP3 table removed.
-- [ ] Coverage checks — `/providers/covered`, `/drugs/covered` (GenericCovered passes w/ note; DataNotProvided = "unknown", never "covered"). Batch these through the client.
+- [x] Coverage checks — live via CMS `/plans/search` (Window Shop engine) with the household's NPIs/RxCUIs; per-plan doctor/drug status surfaced on Results + Compare. GenericCovered passes; DataNotProvided = "unknown", never "covered"; plans removed only on explicit NotCovered of a must-keep.
 
 ### 3. Ranking + remaining screens
-- [x] `POST /v1/plans/recommend` — prices every TX plan from the local DB, scores on **cost + slider fit** (deductible/OOP vs targets), Strict filters, Top 3 (Best match / Lowest cost / Best protection) + Top 10. Catastrophic excluded. **Pending:** must-keep doctor/med hard filter + nice-to-have (needs coverage checks), quality (needs star-rating PUF), expected-OOP in yearly cost (needs Benefits PUF) — all neutral/omitted for now.
-- [x] Screen 5 Results — sticky summary strip (tax credit / plans found / best-match net, color-toned), Top 3 cards, Top 10 table. **Pending:** Family-total/Per-person switch, live re-rank on slider move, doctor/med coverage status.
-- [ ] `POST /v1/plans/compare` — up to 3 plans.
-- [ ] Screen 6 Compare — grouped metrics, cost bars w/ care-use slider + life events, doctor/medicine checks, document links, print/PDF.
-- [ ] CSR Silver variant handling in recommend (currently uses the standard variant's deductible/MOOP; CSR-eligible Silver should use the reduced-cost-sharing variant).
+- [x] `POST /v1/plans/recommend` — prices every TX plan locally, live coverage-checks must-keeps, scores on cost + slider fit + expected-OOP, Strict + metal filters, removes plans missing a must-keep doctor/med, Top 3 (Best match / Lowest cost / Best protection) + Top 10. Catastrophic excluded. Returns per-plan doc URLs + enroll_url. **Pending:** quality score (needs star-rating PUF, neutral for now).
+- [x] Screen 5 Results — sticky summary strip, Top 3 cards (coverage status + doc links), Top 10 table (show-all, select-to-compare). **Pending:** Family-total/Per-person switch, live re-rank on slider move.
+- [x] `POST /v1/plans/compare` + Screen 6 Compare — SBC-style benefits grid, per-plan coverage status, document links, enroll link. **Pending:** cost bars w/ care-use slider + life-event examples, print/PDF.
+- [ ] **CSR Silver variant handling** in recommend (currently uses the standard variant's deductible/MOOP; CSR-eligible Silver should use the reduced-cost-sharing variant). — *next correctness fix*
 - [ ] Multi-county ZIP: recommend uses the first county's rating area; may need to prompt when a ZIP spans areas with different pricing.
+- [ ] Quality score: load the CMS plan star-rating PUF (currently neutral 50).
 
 ### 4. Replace prototype placeholders
 - [x] `backend/app/data/zip_lookup.py` — approximate ZIP3 ranges → CMS county lookup (done). File now holds only state-marketplace routing data.

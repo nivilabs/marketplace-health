@@ -1,5 +1,6 @@
 import { useState } from "react"
 import { Link, useNavigate } from "react-router-dom"
+import HelpTip from "../components/HelpTip"
 import { loadHousehold, saveHousehold } from "../lib/household"
 
 type Csr = "yes" | "no" | "unsure"
@@ -75,9 +76,27 @@ export default function TaxCreditScreen() {
       </header>
 
       <div className="grid gap-1">
-        <label htmlFor="monthly-credit" className="text-sm font-medium text-ink">
-          Monthly tax credit
-        </label>
+        <div className="flex items-center gap-1.5">
+          <label htmlFor="monthly-credit" className="text-sm font-medium text-ink">
+            Monthly tax credit
+          </label>
+          <HelpTip label="Where to find this on your eligibility notice">
+            <p className="mb-2 text-ink-muted">
+              Your HealthCare.gov eligibility notice has a "Results" section. Use the monthly
+              amount shown there:
+            </p>
+            <div className="overflow-hidden rounded-md border border-line">
+              <div className="bg-black px-3 py-1.5 text-sm font-bold text-white">Results</div>
+              <div className="bg-white px-3 py-2 text-sm text-black">
+                Premium tax credit available for this household:{" "}
+                <span className="font-bold">$3,370/month</span>
+              </div>
+            </div>
+            <p className="mt-2 text-xs text-ink-muted">
+              Example only — enter your own household's amount, not $3,370.
+            </p>
+          </HelpTip>
+        </div>
         <p className="text-sm text-ink-muted">
           Look for "Advance Premium Tax Credit" on your eligibility notice.
         </p>

@@ -3,7 +3,7 @@
 Living tracker of what's built vs. what's left. The full design is in
 [design.md](design.md); this is the "where are we" companion. Dates are absolute.
 
-Last updated: 2026-12-03.
+Last updated: 2026-12-03 (CMS typeahead live).
 
 ## Live URLs
 
@@ -18,7 +18,7 @@ Last updated: 2026-12-03.
 **Frontend** — Vite + React + TypeScript + Tailwind v4, 4 input screens built:
 - Screen 1 Start — ZIP + "what are you shopping for", state-marketplace/Medicare/Medicaid link-outs (all via backend).
 - Screen 2 Tax credit — amount, Silver CSR question, "use less than full credit", help tip.
-- Screen 3 Family — Parent/Child rows, age, tobacco, doctor/medicine chips with Must-keep/Nice-to-have. *(Doctor/medicine entry is plain text — not CMS autocomplete yet; see below.)*
+- Screen 3 Family — Parent/Child rows, age, tobacco, doctor/medicine chips with Must-keep/Nice-to-have. Doctor/medicine entry is **live CMS autocomplete** (debounced, picks carry NPI/RxCUI).
 - Screen 4 Preferences — Low/Med/High profiles, sliders with Strict toggles, care level, foldable "How we rank" weights (auto-rebalance to 100).
 - Cross-cutting: light/dark theme toggle (default light), hamburger menu, About page, "Clear my data", all answers in `localStorage` only (no server storage).
 
@@ -27,6 +27,7 @@ Last updated: 2026-12-03.
 - `GET /v1/start?zip=` — ZIP → state → marketplace routing (placeholder ZIP3 table)
 - `GET /v1/links` — Medicare/Medicaid link-outs
 - `GET /v1/profiles` — profile presets, slider config, default ranking weights, care levels
+- `GET /v1/doctors?q=&zip=`, `GET /v1/medicines?q=` — CMS autocomplete (NPI/RxCUI) via the throttled CMS client (`app/cms/`), key read from Key Vault
 
 **Infra & ops** — shares calendar-ocr's Azure footprint (RG `nivilabs-ocr-rg`, env `nivilabs-ocr-env`, ACR `nividockeracr`, Key Vault `nivilabs-ocr-kv`); OIDC deploy via Entra app `nivi-github-deploy`.
 - `.github/workflows/web_deploy.yml` — frontend auto-deploy on push to `frontend/**`
@@ -39,8 +40,9 @@ Last updated: 2026-12-03.
 
 Key received, verified working, stored in Key Vault (`planfinder-cms-api-key`),
 backend managed identity granted read access, and in local `.env` for dev. See
-[cms-api-key.md](cms-api-key.md). The CMS-integration items below are now
-**unblocked** — but no backend code reads the key yet; that's the next build.
+[cms-api-key.md](cms-api-key.md). The backend now reads it (throttled client)
+and serves live doctor/medicine typeahead — verified in production. Remaining
+CMS work: county lookup + coverage checks (section 2 below).
 
 ## Remaining work
 
@@ -50,11 +52,11 @@ backend managed identity granted read access, and in local `.env` for dev. See
 - [ ] Pick + stand up the DB (SQLite file in the image for TX-only prototype, or a managed DB). Design doc leaves this open.
 
 ### 2. CMS API integration (needs the key)
-- [ ] One throttled CMS client: token bucket from rate-limit headers, exponential backoff + jitter on 429, request merging, batched coverage calls, 24h coverage cache (public data only).
+- [x] One throttled CMS client (`app/cms/client.py`): token bucket sized from `X-RateLimit-Limit-second`, backoff + jitter on 429, in-flight request merging, 24h cache. Key from Key Vault via managed identity (`app/cms/secrets.py`). *(Batched coverage calls come with coverage checks below.)*
+- [x] Doctor autocomplete — `GET /v1/doctors?q=&zip=` → CMS `/providers/autocomplete` (NPI). Screen 3 now uses real debounced search; picks carry the NPI.
+- [x] Medicine autocomplete — `GET /v1/medicines?q=` → CMS `/drugs/autocomplete` (RxCUI). Screen 3 medicine search live; picks carry the RxCUI.
 - [ ] Replace placeholder ZIP→state with CMS `/counties/by/zip/{zip}` in `GET /v1/start`.
-- [ ] Doctor autocomplete — `GET /v1/doctors?q=&zip=` → CMS `/providers/autocomplete` (NPI). Replace the plain-text doctor entry on Screen 3.
-- [ ] Medicine autocomplete — `GET /v1/medicines?q=` → CMS `/drugs/autocomplete` (RxCUI). Replace plain-text medicine entry.
-- [ ] Coverage checks — `/providers/covered`, `/drugs/covered` (GenericCovered passes w/ note; DataNotProvided = "unknown", never "covered").
+- [ ] Coverage checks — `/providers/covered`, `/drugs/covered` (GenericCovered passes w/ note; DataNotProvided = "unknown", never "covered"). Batch these through the client.
 
 ### 3. Ranking + remaining screens
 - [ ] `POST /v1/plans/recommend` — hard filters (must-keep doctors/meds, Strict sliders) → yearly cost → weighted score → Top 3 (Best match / Lowest cost / Best protection) + Top 10. Uses the weights from `/v1/profiles`.

@@ -1,9 +1,9 @@
 # tools/az_enable_service.ps1
 #
 # Reactivates the most recent revision of the planfinder-api Container App,
-# undoing az_disable_service.ps1. Doesn't touch min-replicas — this app's
-# normal resting state is scale-to-zero (min-replicas 0), not always-on, so
-# "enabled" here means "reachable again," not "a replica running right now."
+# undoing az_disable_service.ps1. min-replicas is 1 (always-on, set
+# 2026-12-02), so reactivating brings a replica up immediately rather than
+# waiting for the first request to trigger a cold start.
 #
 # Usage: .\tools\az_enable_service.ps1
 

@@ -1,9 +1,10 @@
 # tools/az_health_check.ps1
 #
 # Checks the planfinder-api backend: HTTP /health, /version, and the active
-# Container App revision/image. min-replicas is 0 (scale-to-zero — this app
-# has no real traffic yet), so "ScaledToZero" is the expected resting state,
-# not a problem; cold start on the next request takes a few seconds.
+# Container App revision/image. min-replicas is 1 (set 2026-12-02 after
+# cold-start delays during testing were mistaken for the backend being
+# down) — one replica is always running, so "Running" is the expected
+# state. "ScaledToZero" would mean min-replicas got reset; investigate.
 #
 # Usage: .\tools\az_health_check.ps1
 
@@ -23,7 +24,7 @@ try {
         Write-Host "⚠ Unexpected /health response: $($health | ConvertTo-Json -Compress)" -ForegroundColor Yellow
     }
 } catch {
-    Write-Host "✗ /health call failed — backend may be down, or cold-starting from scale-to-zero (can take ~10-30s)." -ForegroundColor Red
+    Write-Host "✗ /health call failed — with min-replicas 1 this usually means the backend is actually down, not cold-starting." -ForegroundColor Red
     Write-Host "  Error: $($_.Exception.Message)" -ForegroundColor Red
     Write-Host "  Check logs: .\tools\az_monitor_server_logs.ps1" -ForegroundColor DarkGray
 }
@@ -48,14 +49,13 @@ try {
         --output json 2>$null | ConvertFrom-Json
 
     if ($revisions) {
-        $goodStates = @("Running", "ScaledToZero")
         foreach ($r in $revisions) {
             $tag    = ($r.image -split ":")[-1]
-            $isGood = $goodStates -contains $r.state
+            $isGood = $r.state -eq "Running"
             $mark   = if ($isGood) { "✓" } else { "⚠" }
             $color  = if ($isGood) { "Green" } else { "Yellow" }
             Write-Host "$mark Active revision : $($r.revision)" -ForegroundColor $color
-            Write-Host "  Running state   : $($r.state)$(if ($r.state -eq 'ScaledToZero') { '  (idle — cold start on next request)' })"
+            Write-Host "  Running state   : $($r.state)$(if ($r.state -eq 'ScaledToZero') { '  (unexpected with min-replicas 1 — check for config drift)' })"
             Write-Host "  Health state    : $($r.health)"
             Write-Host "  Image tag       : $tag"
         }

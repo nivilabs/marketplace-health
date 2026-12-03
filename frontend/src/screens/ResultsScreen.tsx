@@ -182,7 +182,12 @@ function Top10({ top10 }: { top10: PlanOut[] }) {
                   </td>
                   <td className="px-3 py-2 text-ink-muted">{p.metal}</td>
                   <td className="px-3 py-2 text-right font-medium text-ink tabular-nums">
-                    {money(p.monthly_premium)}
+                    <div>{money(p.monthly_premium)}</div>
+                    {p.monthly_premium_full !== p.monthly_premium && (
+                      <div className="text-xs font-normal text-ink-muted/70">
+                        {money(p.monthly_premium_full)} full
+                      </div>
+                    )}
                   </td>
                   <td className="px-3 py-2 text-right text-ink-muted tabular-nums">
                     {p.deductible !== null ? money(p.deductible) : "—"}
@@ -222,12 +227,18 @@ function Top10({ top10 }: { top10: PlanOut[] }) {
           {compare.message}
         </p>
       )}
-      {compare.kind === "ok" && <CompareGrid data={compare.data} />}
+      {compare.kind === "ok" && <CompareGrid data={compare.data} top10={top10} />}
     </section>
   )
 }
 
-function CompareGrid({ data }: { data: CompareResponse }) {
+function CompareGrid({ data, top10 }: { data: CompareResponse; top10: PlanOut[] }) {
+  const byId = new Map(top10.map((p) => [p.plan_id, p]))
+  const premium = (planId: string, full: boolean): number | null => {
+    const p = byId.get(planId)
+    if (!p) return null
+    return full ? p.monthly_premium_full : p.monthly_premium
+  }
   return (
     <div className="mt-5">
       <h3 className="mb-2 font-display text-lg font-semibold text-ink">
@@ -250,6 +261,18 @@ function CompareGrid({ data }: { data: CompareResponse }) {
           </thead>
           <tbody>
             <CompareSection label="Plan basics" span={data.plans.length} />
+            <CompareMoneyRow
+              label="Plan cost / month (full premium)"
+              plans={data.plans}
+              pick={(p) => premium(p.plan_id, true)}
+              suffix="/mo"
+            />
+            <CompareMoneyRow
+              label="You pay / month (after credit)"
+              plans={data.plans}
+              pick={(p) => premium(p.plan_id, false)}
+              suffix="/mo"
+            />
             <CompareMoneyRow label="Deductible" plans={data.plans} pick={(p) => p.deductible} />
             <CompareMoneyRow label="Out-of-pocket max (individual)" plans={data.plans} pick={(p) => p.moop} />
             <CompareMoneyRow label="Out-of-pocket max (family)" plans={data.plans} pick={(p) => p.moop_family} />
@@ -298,10 +321,12 @@ function CompareMoneyRow({
   label,
   plans,
   pick,
+  suffix,
 }: {
   label: string
   plans: CompareResponse["plans"]
   pick: (p: CompareResponse["plans"][number]) => number | null
+  suffix?: string
 }) {
   const vals = plans.map(pick).filter((v): v is number => v !== null)
   const best = vals.length ? Math.min(...vals) : null
@@ -315,7 +340,7 @@ function CompareMoneyRow({
             key={p.plan_id}
             className={`px-3 py-2 tabular-nums ${best !== null && v === best ? "font-semibold text-emerald-700 dark:text-emerald-300" : "text-ink"}`}
           >
-            {v !== null ? money(v) : "—"}
+            {v !== null ? `${money(v)}${suffix ?? ""}` : "—"}
           </td>
         )
       })}

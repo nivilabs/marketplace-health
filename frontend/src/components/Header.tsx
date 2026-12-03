@@ -4,7 +4,7 @@ import ThemeToggle from "./ThemeToggle"
 
 export default function Header() {
   return (
-    <header className="border-b border-line bg-surface">
+    <header className="sticky top-0 z-40 border-b border-line bg-surface">
       <div className="mx-auto flex max-w-2xl items-center justify-between px-4 py-4">
         <Link to="/" className="flex items-baseline gap-2">
           <span className="h-2.5 w-2.5 rounded-full bg-accent" aria-hidden="true" />

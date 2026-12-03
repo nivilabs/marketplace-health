@@ -51,30 +51,45 @@ async def _ids_for_filter(place: dict, ages: list[int], year: int, filt: dict) -
     return ids
 
 
+async def drug_ingredient_rxcuis(name: str) -> list[str]:
+    """Every RxCUI the CMS drug autocomplete returns for a drug name — the
+    ingredient's available strengths/forms. Coverage is checked at the molecule
+    level (a plan "covers metoprolol" if it covers ANY form) because formularies
+    list specific salt/form RxCUIs that rarely equal the one a user happens to
+    pick (e.g. an XR capsule reads "not covered" even though the tablet is on
+    every formulary). Matches how HealthCare.gov effectively treats a drug."""
+    try:
+        raw = await get_cms_client().get("/drugs/autocomplete", {"q": name})
+    except Exception:  # noqa: BLE001
+        return []
+    return [x["rxcui"] for x in raw if isinstance(x, dict) and x.get("rxcui")] if isinstance(raw, list) else []
+
+
 async def coverage_sets(
-    place: dict, ages: list[int], year: int, npis: list[str], rxcuis: list[str]
+    place: dict, ages: list[int], year: int, npis: list[str], med_forms: dict[str, list[str]]
 ) -> dict[str, set[str]]:
-    """{code: set of plan ids that cover it}, one entry per NPI and RxCUI.
-    Used for the per-plan ✓/✗ marks."""
-    codes = [("providers", n) for n in npis] + [("drugs", r) for r in rxcuis]
-    sets = await asyncio.gather(
-        *(_ids_for_filter(place, ages, year, {field: [code]}) for field, code in codes)
-    )
-    return {code: s for (_field, code), s in zip(codes, sets)}
+    """{code: set of plan ids that cover it} for the per-plan ✓/✗ marks.
+    Doctor keys are the NPI (one /plans/search each); medicine keys are the
+    picked RxCUI, but the set is the OR over that ingredient's forms."""
+    doc_items = [(n, {"providers": [n]}) for n in npis]
+    med_items = [(code, {"drugs": forms}) for code, forms in med_forms.items() if forms]
+    items = doc_items + med_items
+    sets = await asyncio.gather(*(_ids_for_filter(place, ages, year, f) for _c, f in items))
+    return {c: s for (c, _f), s in zip(items, sets)}
 
 
 async def covered_combined(
-    place: dict, ages: list[int], year: int, npis: list[str], rxcuis: list[str]
+    place: dict, ages: list[int], year: int, npis: list[str], drug_forms: list[str]
 ) -> set[str]:
     """Plan ids matching the doctors AND medicines in ONE /plans/search call —
-    mirrors HealthCare.gov's checkbox filter exactly: OR within a type (covers
-    ANY listed doctor / ANY listed drug), AND across types. This is what makes
-    our "only show plans covering my doctors/medicines" count match the site's."""
+    mirrors HealthCare.gov's checkbox filter: OR within a type (covers ANY listed
+    doctor / ANY listed drug form), AND across types. `drug_forms` is the flat
+    union of every medicine's ingredient forms."""
     filt: dict = {}
     if npis:
         filt["providers"] = npis
-    if rxcuis:
-        filt["drugs"] = rxcuis
+    if drug_forms:
+        filt["drugs"] = drug_forms
     if not filt:
         return set()
     return await _ids_for_filter(place, ages, year, filt)

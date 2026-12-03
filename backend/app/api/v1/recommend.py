@@ -8,7 +8,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from app.cms.client import get_cms_client
-from app.cms.plan_search import coverage_sets, covered_combined
+from app.cms.plan_search import coverage_sets, covered_combined, drug_ingredient_rxcuis
 from app.data_pipeline import store
 from app.data_pipeline.premiums import Member
 from app.data_pipeline.ranking import Prefs, ScoredPlan, Weights, pick_top3, rank
@@ -253,12 +253,21 @@ async def recommend(req: RecommendRequest) -> RecommendResponse:
     # doctor/medicine gives the set of plans that cover it. A plan "keeps" an
     # item iff it's in that item's set; a must-match requires membership in every
     # required set (strict AND — plans that definitely cover everyone).
+    # Expand each medicine to its ingredient's RxCUI forms so coverage is checked
+    # at the molecule level (keyed back to the picked RxCUI for the ✓/✗ marks).
+    med_forms: dict[str, list[str]] = {}
+    for m in req.medicines:
+        if m.code:
+            forms = await drug_ingredient_rxcuis(m.name)
+            med_forms[m.code] = forms or [m.code]
+    all_drug_forms = sorted({f for forms in med_forms.values() for f in forms})
+
     cov_sets: dict[str, set[str]] = {}
-    if npis or rxcuis:
+    if npis or med_forms:
         place = {"countyfips": county.get("fips", ""), "state": state, "zipcode": req.zip}
         ages = [m.age for m in req.members]
         try:
-            cov_sets = await coverage_sets(place, ages, int(year), npis, rxcuis)
+            cov_sets = await coverage_sets(place, ages, int(year), npis, med_forms)
         except Exception:  # noqa: BLE001 — matching is best-effort; fall back to no coverage data
             cov_sets = {}
 
@@ -278,7 +287,7 @@ async def recommend(req: RecommendRequest) -> RecommendResponse:
             covered = await covered_combined(
                 place, ages, int(year),
                 npis if filter_doc else [],
-                rxcuis if filter_drug else [],
+                all_drug_forms if filter_drug else [],
             )
         except Exception:  # noqa: BLE001 — on failure, don't wrongly hide everything
             covered = None

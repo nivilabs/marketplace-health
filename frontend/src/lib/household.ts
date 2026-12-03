@@ -32,6 +32,8 @@ export interface Preferences {
   // Hard-filter results to plans that cover everyone's doctors / medicines.
   matchDoctors?: boolean
   matchMedicines?: boolean
+  // Metal levels to include (exact CMS values). Empty/undefined = all.
+  metalLevels?: string[]
 }
 
 export interface Household {

@@ -42,6 +42,8 @@ class RecommendRequest(BaseModel):
     oop_max_target: float | None = None
     deductible_strict: bool = False
     oop_max_strict: bool = False
+    care_level: str = "medium"
+    metal_levels: list[str] | None = None
     weights: WeightsIn | None = None
     doctors: list[CodedPick] = []
     medicines: list[CodedPick] = []
@@ -93,6 +95,7 @@ class RecommendResponse(BaseModel):
     medicines: list[CodedPick]
     top3: list[Top3Out]
     top10: list[PlanOut]
+    all_plans: list[PlanOut]  # full ranked list for the "show all" view
 
 
 # To enroll WITH the premium tax credit you must go through the Marketplace —
@@ -173,6 +176,8 @@ async def recommend(req: RecommendRequest) -> RecommendResponse:
         oop_max_target=req.oop_max_target,
         deductible_strict=req.deductible_strict,
         oop_max_strict=req.oop_max_strict,
+        care_level=req.care_level,
+        metal_levels=req.metal_levels,
         weights=Weights(cost=w.cost, sliderFit=w.sliderFit, niceToHave=w.niceToHave, quality=w.quality),
     )
     members = [Member(age=m.age, tobacco=m.tobacco) for m in req.members]
@@ -265,4 +270,5 @@ async def recommend(req: RecommendRequest) -> RecommendResponse:
         medicines=req.medicines,
         top3=top3,
         top10=[out(p) for p in ranked[:10]],
+        all_plans=[out(p) for p in ranked],
     )

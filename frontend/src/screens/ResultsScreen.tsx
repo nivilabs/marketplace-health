@@ -69,6 +69,8 @@ function buildRequest(): { body: RecommendRequest | null; problem: string | null
       oop_max_target: prefs?.oopMax,
       deductible_strict: prefs?.deductibleStrict,
       oop_max_strict: prefs?.oopMaxStrict,
+      care_level: prefs?.careLevel,
+      metal_levels: prefs?.metalLevels,
       weights: prefs?.weights,
       doctors: pick("doctors"),
       medicines: pick("medicines"),
@@ -208,14 +210,18 @@ const MAX_COMPARE = 3
 
 function Top10({
   top10,
+  allPlans,
   doctors,
   medicines,
 }: {
   top10: PlanOut[]
+  allPlans: PlanOut[]
   doctors: CodedPick[]
   medicines: CodedPick[]
 }) {
   const [selected, setSelected] = useState<string[]>([])
+  const [showAll, setShowAll] = useState(false)
+  const rows = showAll ? allPlans : top10
   const [compare, setCompare] = useState<
     { kind: "idle" } | { kind: "loading" } | { kind: "error"; message: string } | { kind: "ok"; data: CompareResponse }
   >({ kind: "idle" })
@@ -237,7 +243,9 @@ function Top10({
   return (
     <section>
       <div className="mb-2 flex items-center justify-between gap-3">
-        <h2 className="font-display text-xl font-semibold text-ink">Top 10</h2>
+        <h2 className="font-display text-xl font-semibold text-ink">
+          {showAll ? `All ${allPlans.length} plans` : "Top 10"}
+        </h2>
         <span className="text-xs text-ink-muted">Tick up to {MAX_COMPARE} plans to compare benefits</span>
       </div>
       <div className="overflow-x-auto rounded-lg border border-line">
@@ -254,7 +262,7 @@ function Top10({
             </tr>
           </thead>
           <tbody>
-            {top10.map((p: PlanOut) => {
+            {rows.map((p: PlanOut) => {
               const checked = selected.includes(p.plan_id)
               return (
                 <tr key={p.plan_id} className={`border-t border-line ${checked ? "bg-accent-soft" : ""}`}>
@@ -320,6 +328,14 @@ function Top10({
         {selected.length > 0 && (
           <button onClick={() => setSelected([])} className="text-xs text-accent hover:underline">
             Clear
+          </button>
+        )}
+        {allPlans.length > top10.length && (
+          <button
+            onClick={() => setShowAll((s) => !s)}
+            className="ml-auto text-sm text-accent hover:underline"
+          >
+            {showAll ? "Show top 10 only" : `Show all ${allPlans.length} plans`}
           </button>
         )}
       </div>
@@ -590,6 +606,7 @@ export default function ResultsScreen() {
 
             <Top10
               top10={state.data.top10}
+              allPlans={state.data.all_plans}
               doctors={state.data.doctors}
               medicines={state.data.medicines}
             />

@@ -3,6 +3,13 @@ import { Link, useNavigate } from "react-router-dom"
 import { fetchProfiles, type ProfilesInfo, type Weights } from "../lib/api"
 import { loadHousehold, saveHousehold, type Preferences } from "../lib/household"
 
+// "Bronze" includes CMS's "Expanded Bronze" variant. (TX 2027 has no Platinum.)
+const METAL_OPTIONS = [
+  { label: "Bronze", values: ["Bronze", "Expanded Bronze"] },
+  { label: "Silver", values: ["Silver"] },
+  { label: "Gold", values: ["Gold"] },
+]
+
 const WEIGHT_KEYS: (keyof Weights)[] = ["cost", "sliderFit", "niceToHave", "quality"]
 const WEIGHT_LABELS: Record<keyof Weights, string> = {
   cost: "Cost",
@@ -267,6 +274,40 @@ export default function PreferencesScreen() {
           />
           Only show plans that cover <strong>my medicines</strong>
         </label>
+      </fieldset>
+
+      {/* Metal level filter */}
+      <fieldset className="grid gap-2 rounded-lg border border-line bg-surface p-4 shadow-sm">
+        <legend className="px-1 text-sm font-medium text-ink">Plan categories (metal)</legend>
+        <p className="text-sm text-ink-muted">
+          Leave all unchecked to see every category. Gold/Silver have higher premiums but lower
+          deductibles — often the better value when a large tax credit covers the premium.
+        </p>
+        <div className="flex flex-wrap gap-2">
+          {METAL_OPTIONS.map((m) => {
+            const on = (prefs.metalLevels ?? []).some((v) => m.values.includes(v))
+            return (
+              <label
+                key={m.label}
+                className={`cursor-pointer rounded-md border px-3 py-1.5 text-sm shadow-sm transition-colors ${
+                  on ? "border-accent bg-accent-soft text-ink" : "border-line bg-surface text-ink"
+                }`}
+              >
+                <input
+                  type="checkbox"
+                  className="sr-only"
+                  checked={on}
+                  onChange={(e) => {
+                    const cur = new Set(prefs.metalLevels ?? [])
+                    m.values.forEach((v) => (e.target.checked ? cur.add(v) : cur.delete(v)))
+                    setPrefs({ ...prefs, metalLevels: [...cur] })
+                  }}
+                />
+                {m.label}
+              </label>
+            )
+          })}
+        </div>
       </fieldset>
 
       {/* Care level */}

@@ -179,6 +179,7 @@ export interface RecommendResponse {
   medicines: CodedPick[]
   top3: Top3Pick[]
   top10: PlanOut[]
+  all_plans: PlanOut[]
 }
 
 export interface RecommendRequest {
@@ -189,6 +190,8 @@ export interface RecommendRequest {
   oop_max_target?: number
   deductible_strict?: boolean
   oop_max_strict?: boolean
+  care_level?: string
+  metal_levels?: string[]
   weights?: { cost: number; sliderFit: number; niceToHave: number; quality: number }
   doctors?: CodedPick[]
   medicines?: CodedPick[]

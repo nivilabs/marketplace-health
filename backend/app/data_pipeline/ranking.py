@@ -1,13 +1,13 @@
 """Rank plans for a household: price every plan from the local DB, score
 against the user's preferences, pick Top 3 / Top 10.
 
-This first pass scores on **cost** (net premium) and **slider fit**
-(deductible / out-of-pocket max vs targets). Two score components are
-placeholders until their data lands: nice-to-have coverage (needs the live
-doctor/drug coverage checks) and quality (needs the CMS star-rating PUF) —
-both contribute a neutral 50 for now. Expected out-of-pocket (for the
-yearly-cost estimate) needs the Benefits & Cost-Sharing PUF; until then
-yearly cost = 12 × net premium.
+Cost scoring uses yearly cost = 12 × net premium + expected out-of-pocket for
+the household's care level, capped at the OOP max (design.md rule 2). The
+expected-OOP term is what separates plans once a large tax credit zeroes many
+premiums to $0 — a Gold plan ($1.5k deductible) then beats a Bronze ($7.5k)
+even though both cost $0/mo. Two score components remain placeholders until
+their data lands: nice-to-have coverage (live doctor/drug checks) and quality
+(CMS star-rating PUF) — both a neutral 50 for now.
 """
 
 import sqlite3
@@ -16,6 +16,24 @@ from dataclasses import dataclass, field
 from app.data_pipeline.premiums import Member, age_band, net_premium
 
 NEUTRAL = 50.0  # placeholder score for not-yet-implemented components
+
+# Estimated annual in-network allowed spend for the household, by expected care
+# level. Rough but transparent — enough to separate plans by what you'd actually
+# pay, not actuarially exact. design.md: "expected out-of-pocket for the care level".
+CARE_BILLED = {"low": 3_000.0, "medium": 12_000.0, "high": 45_000.0}
+
+# Representative coinsurance after the deductible, by metal (≈ 1 − actuarial
+# value). Used only for the expected-OOP estimate, not shown to users.
+_COINS_BY_METAL = {"Bronze": 0.40, "Expanded Bronze": 0.40, "Silver": 0.30, "Gold": 0.20, "Platinum": 0.10}
+
+
+def expected_oop(deductible: float | None, moop: float | None, metal: str | None, billed: float) -> float:
+    """Estimate what the household pays out of pocket on `billed` allowed spend:
+    full price up to the deductible, then coinsurance, capped at the OOP max."""
+    ded = deductible or 0.0
+    coins = _COINS_BY_METAL.get(metal or "", 0.35)
+    oop = billed if billed <= ded else ded + coins * (billed - ded)
+    return round(min(oop, moop) if moop is not None else oop, 2)
 
 
 @dataclass
@@ -32,6 +50,8 @@ class Prefs:
     oop_max_target: float | None = None
     deductible_strict: bool = False
     oop_max_strict: bool = False
+    care_level: str = "medium"  # low | medium | high — drives expected-OOP
+    metal_levels: list[str] | None = None  # None/empty = all metals
     weights: Weights = field(default_factory=Weights)
 
 
@@ -93,7 +113,8 @@ def _candidate_plans(conn: sqlite3.Connection) -> list[sqlite3.Row]:
     # use the premium tax credit, so they're out of scope here.
     return conn.execute(
         "SELECT standard_component_id, plan_id, plan_marketing_name, issuer_id, metal_level, "
-        "plan_type, deductible_individual, moop_individual, moop_family, hsa_eligible, formulary_url FROM plans "
+        "plan_type, deductible_individual, deductible_family, moop_individual, moop_family, "
+        "hsa_eligible, formulary_url FROM plans "
         "WHERE csr_variation_type LIKE '%Standard%' AND metal_level != 'Catastrophic' "
         "GROUP BY standard_component_id"
     ).fetchall()
@@ -109,10 +130,16 @@ def rank(
     """Returns (ranked plans, removed_count)."""
     bands = {age_band(m.age) for m in members}
     rate_map = _rate_map(conn, rating_area, bands)
+    household = len(members) > 1
+    billed = CARE_BILLED.get(prefs.care_level, CARE_BILLED["medium"])
+    metals = set(prefs.metal_levels) if prefs.metal_levels else None
 
     priced: list[ScoredPlan] = []
     removed = 0
     for p in _candidate_plans(conn):
+        if metals is not None and p["metal_level"] not in metals:
+            continue  # metal filter — a chosen set, not "removed by limits"
+
         gross = _gross_from_map(rate_map, p["standard_component_id"], members)
         if gross is None:
             continue  # plan not offered in this area — not "removed", just absent
@@ -128,6 +155,11 @@ def rank(
             continue
 
         net = net_premium(gross, monthly_aptc)
+        # Expected yearly cost = premium + what you'd actually spend on care. Use
+        # family deductible/OOP cap for multi-member households when available.
+        oop_ded = (p["deductible_family"] if household and p["deductible_family"] is not None else ded)
+        oop_cap = (p["moop_family"] if household and p["moop_family"] is not None else moop)
+        est_oop = expected_oop(oop_ded, oop_cap, p["metal_level"], billed)
         priced.append(
             ScoredPlan(
                 plan_id=p["plan_id"],
@@ -138,7 +170,7 @@ def rank(
                 plan_type=p["plan_type"],
                 monthly_premium=net,
                 monthly_premium_full=gross,
-                yearly_cost=round(net * 12, 2),
+                yearly_cost=round(net * 12 + est_oop, 2),
                 deductible=ded,
                 moop=moop,
                 moop_family=p["moop_family"],
@@ -165,7 +197,10 @@ def rank(
             1,
         )
 
-    priced.sort(key=lambda p: p.score, reverse=True)
+    # Score desc, then break ties deterministically by real cost: lower yearly
+    # cost, then lower OOP max. Keeps identically-scored plans from ordering
+    # randomly (common once a big credit zeroes many premiums).
+    priced.sort(key=lambda p: (-p.score, p.yearly_cost, p.moop if p.moop is not None else 9e9))
     return priced, removed
 
 

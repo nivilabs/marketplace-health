@@ -8,7 +8,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from app.cms.client import get_cms_client
-from app.cms.plan_search import coverage_sets
+from app.cms.plan_search import coverage_sets, covered_combined
 from app.data_pipeline import store
 from app.data_pipeline.premiums import Member
 from app.data_pipeline.ranking import Prefs, ScoredPlan, Weights, pick_top3, rank
@@ -113,12 +113,22 @@ def _to_out(
     npis: list[str],
     rxcuis: list[str],
 ) -> PlanOut:
-    # Covered iff the plan is in that item's /plans/search result set, else not.
+    # Covered iff the plan is in that item's /plans/search set. If an item's set
+    # is EMPTY across all plans, that's a CMS data/RxCUI-resolution gap (common
+    # for specific-strength drug codes that formularies list under a different
+    # RxCUI) — mark "DataNotProvided" (unknown), never a wrong "NotCovered".
     s = p.standard_component_id
+
+    def status(code: str) -> str:
+        covset = cov_sets.get(code)
+        if not covset:
+            return "DataNotProvided"
+        return "Covered" if s in covset else "NotCovered"
+
     return PlanOut(
         **p.__dict__,
-        doctor_coverage={n: ("Covered" if s in cov_sets.get(n, ()) else "NotCovered") for n in npis},
-        drug_coverage={r: ("Covered" if s in cov_sets.get(r, ()) else "NotCovered") for r in rxcuis},
+        doctor_coverage={n: status(n) for n in npis},
+        drug_coverage={r: status(r) for r in rxcuis},
     )
 
 
@@ -257,26 +267,30 @@ async def recommend(req: RecommendRequest) -> RecommendResponse:
     removed_coverage = 0
 
     if filter_doc or filter_drug:
-        # Only filter on an item we actually have coverage data for (a non-empty
-        # set). An empty set means the lookup found nothing — treat as "can't
-        # determine" and don't exclude every plan on it. (Guards the known
-        # drug-RxCUI resolution gap from wiping all results.)
-        def keeps(p: ScoredPlan) -> bool:
-            s = p.standard_component_id
-            if filter_doc and any(cov_sets.get(n) and s not in cov_sets[n] for n in npis):
-                return False
-            if filter_drug and any(cov_sets.get(r) and s not in cov_sets[r] for r in rxcuis):
-                return False
-            return True
-
-        kept = [p for p in ranked if keeps(p)]
-        removed_coverage = len(ranked) - len(kept)
-        ranked = kept
+        # Match HealthCare.gov's checkbox filter exactly: ONE combined
+        # /plans/search (OR within a type, AND across types). This fixes the old
+        # per-item intersection, which (a) AND-ed multiple doctors so "keep both"
+        # returned far fewer than the site's "covers either", and (b) collapsed
+        # to zero when a drug's RxCUI resolved to no formulary.
+        place = {"countyfips": county.get("fips", ""), "state": state, "zipcode": req.zip}
+        ages = [m.age for m in req.members]
+        try:
+            covered = await covered_combined(
+                place, ages, int(year),
+                npis if filter_doc else [],
+                rxcuis if filter_drug else [],
+            )
+        except Exception:  # noqa: BLE001 — on failure, don't wrongly hide everything
+            covered = None
+        if covered:
+            kept = [p for p in ranked if p.standard_component_id in covered]
+            removed_coverage = len(ranked) - len(kept)
+            ranked = kept
 
     if not ranked:
         raise HTTPException(
             status_code=404,
-            detail="No plans cover everyone's must-match doctors and medicines. Try turning off a match toggle.",
+            detail="No plans cover your doctors and medicines. Try turning off a match toggle.",
         )
 
     # Build the Top 3. When the household entered doctors/medicines, make the

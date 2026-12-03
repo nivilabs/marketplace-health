@@ -54,9 +54,27 @@ async def _ids_for_filter(place: dict, ages: list[int], year: int, filt: dict) -
 async def coverage_sets(
     place: dict, ages: list[int], year: int, npis: list[str], rxcuis: list[str]
 ) -> dict[str, set[str]]:
-    """{code: set of plan ids that cover it}, one entry per NPI and RxCUI."""
+    """{code: set of plan ids that cover it}, one entry per NPI and RxCUI.
+    Used for the per-plan ✓/✗ marks."""
     codes = [("providers", n) for n in npis] + [("drugs", r) for r in rxcuis]
     sets = await asyncio.gather(
         *(_ids_for_filter(place, ages, year, {field: [code]}) for field, code in codes)
     )
     return {code: s for (_field, code), s in zip(codes, sets)}
+
+
+async def covered_combined(
+    place: dict, ages: list[int], year: int, npis: list[str], rxcuis: list[str]
+) -> set[str]:
+    """Plan ids matching the doctors AND medicines in ONE /plans/search call —
+    mirrors HealthCare.gov's checkbox filter exactly: OR within a type (covers
+    ANY listed doctor / ANY listed drug), AND across types. This is what makes
+    our "only show plans covering my doctors/medicines" count match the site's."""
+    filt: dict = {}
+    if npis:
+        filt["providers"] = npis
+    if rxcuis:
+        filt["drugs"] = rxcuis
+    if not filt:
+        return set()
+    return await _ids_for_filter(place, ages, year, filt)

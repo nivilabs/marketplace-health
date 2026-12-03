@@ -16,19 +16,27 @@ const money = (n: number) => `$${Math.round(n).toLocaleString()}`
 
 const COVERED = new Set(["Covered", "GenericCovered"])
 
-// Compact per-plan coverage summary for a table cell, e.g. "✓ 2/2" or "✗ 1/2".
+// Compact per-plan coverage summary for a table cell. Shows ✓ covered,
+// ✗ not-covered, ? unknown (CMS data gap) — omitting zero parts, e.g.
+// "✓2", "✓1 ?2", "✗1 ✓1".
 function covSummary(
   picks: CodedPick[],
   coverage: Record<string, string>,
 ): { text: string; cls: string } {
   if (picks.length === 0) return { text: "—", cls: "text-ink-muted" }
-  const total = picks.length
   const kept = picks.filter((p) => COVERED.has(coverage[p.code] ?? "")).length
   const dropped = picks.filter((p) => (coverage[p.code] ?? "") === "NotCovered").length
-  if (dropped > 0) return { text: `✗ ${kept}/${total}`, cls: "text-red-700 dark:text-red-300" }
-  if (kept === total) return { text: `✓ ${total}/${total}`, cls: "text-emerald-700 dark:text-emerald-300" }
-  if (kept > 0) return { text: `${kept}/${total}`, cls: "text-emerald-700 dark:text-emerald-300" }
-  return { text: `? ${total}`, cls: "text-ink-muted" }
+  const unknown = picks.length - kept - dropped
+  const parts: string[] = []
+  if (kept) parts.push(`✓${kept}`)
+  if (dropped) parts.push(`✗${dropped}`)
+  if (unknown) parts.push(`?${unknown}`)
+  const cls = dropped
+    ? "text-red-700 dark:text-red-300"
+    : kept
+      ? "text-emerald-700 dark:text-emerald-300"
+      : "text-ink-muted"
+  return { text: parts.join(" "), cls }
 }
 
 // One coverage status -> short label + tone class.
@@ -89,12 +97,11 @@ function buildRequest(): { body: RecommendRequest | null; problem: string | null
       weights: prefs?.weights,
       doctors: pick("doctors"),
       medicines: pick("medicines"),
-      // Coverage is informational + drives the Top-3 hero pick — never a hard
-      // filter. Showing all plans (not just those covering everything) is the
-      // point: we rank the full set so one narrowly-covered drug can't hide
-      // affordable options the user may still want.
-      match_doctors: false,
-      match_medicines: false,
+      // Honor the "only show plans covering my doctors/medicines" toggles. The
+      // backend now matches HealthCare.gov's checkbox semantics (one combined
+      // /plans/search). Off by default → show all, cost-sorted, with ✓/✗ marks.
+      match_doctors: !!prefs?.matchDoctors,
+      match_medicines: !!prefs?.matchMedicines,
     },
   }
 }

@@ -55,7 +55,7 @@ CMS work: county lookup + coverage checks (section 2 below).
 - [x] One throttled CMS client (`app/cms/client.py`): token bucket sized from `X-RateLimit-Limit-second`, backoff + jitter on 429, in-flight request merging, 24h cache. Key from Key Vault via managed identity (`app/cms/secrets.py`). *(Batched coverage calls come with coverage checks below.)*
 - [x] Doctor autocomplete — `GET /v1/doctors?q=&zip=` → CMS `/providers/autocomplete` (NPI). Screen 3 now uses real debounced search; picks carry the NPI.
 - [x] Medicine autocomplete — `GET /v1/medicines?q=` → CMS `/drugs/autocomplete` (RxCUI). Screen 3 medicine search live; picks carry the RxCUI.
-- [ ] Replace placeholder ZIP→state with CMS `/counties/by/zip/{zip}` in `GET /v1/start`.
+- [x] Replace placeholder ZIP→state with CMS `/counties/by/zip/{zip}` in `GET /v1/start` — now returns authoritative state + county FIPS (array; ZIP can span counties). ZIP3 table removed.
 - [ ] Coverage checks — `/providers/covered`, `/drugs/covered` (GenericCovered passes w/ note; DataNotProvided = "unknown", never "covered"). Batch these through the client.
 
 ### 3. Ranking + remaining screens
@@ -65,7 +65,7 @@ CMS work: county lookup + coverage checks (section 2 below).
 - [ ] Screen 6 Compare — grouped metrics, cost bars w/ care-use slider + life events, doctor/medicine checks, document links, print/PDF.
 
 ### 4. Replace prototype placeholders
-- [ ] `backend/app/data/zip_lookup.py` — approximate ZIP3 ranges → CMS county lookup.
+- [x] `backend/app/data/zip_lookup.py` — approximate ZIP3 ranges → CMS county lookup (done). File now holds only state-marketplace routing data.
 - [ ] `backend/app/data/profiles.py` — `DEDUCTIBLE_SLIDER_MAX` and `FEDERAL_OOP_MAX_INDIVIDUAL` → real values from each county search's `ranges` / the plan-year federal cap.
 
 ### 5. Day-one requirements not yet started

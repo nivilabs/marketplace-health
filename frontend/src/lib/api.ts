@@ -62,3 +62,42 @@ export async function fetchLinks(): Promise<LinksInfo> {
   if (!response.ok) throw new Error(`/v1/links returned ${response.status}`)
   return response.json()
 }
+
+export interface SliderConfig {
+  min: number
+  max: number
+  step: number
+}
+
+export interface Weights {
+  cost: number
+  sliderFit: number
+  niceToHave: number
+  quality: number
+}
+
+export interface ProfilePreset {
+  id: "low" | "medium" | "high"
+  label: string
+  blurb: string
+  targets: { copay: number; deductible: number; oopMax: number }
+  weights: Weights
+}
+
+export interface CareLevel {
+  id: "low" | "medium" | "high"
+  label: string
+  blurb: string
+}
+
+export interface ProfilesInfo {
+  sliders: { copay: SliderConfig; deductible: SliderConfig; oopMax: SliderConfig }
+  profiles: ProfilePreset[]
+  careLevels: CareLevel[]
+}
+
+export async function fetchProfiles(): Promise<ProfilesInfo> {
+  const response = await fetch(`${API_BASE_URL}/v1/profiles`)
+  if (!response.ok) throw new Error(`/v1/profiles returned ${response.status}`)
+  return response.json()
+}

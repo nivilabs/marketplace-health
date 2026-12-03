@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { useNavigate } from "react-router-dom"
+import { Link, useNavigate } from "react-router-dom"
 import { loadHousehold, saveHousehold, type NamedPick, type Person } from "../lib/household"
 
 function makePerson(role: Person["role"]): Person {
@@ -331,7 +331,11 @@ export default function FamilyScreen() {
 
       {saved && !error && (
         <p className="rounded-md bg-emerald-50 p-3 text-sm text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200">
-          Saved. The next screen (preferences) isn't built yet — this is where it will go.
+          Saved.{" "}
+          <Link to="/preferences" className="underline">
+            Continue to preferences
+          </Link>
+          .
         </p>
       )}
     </main>

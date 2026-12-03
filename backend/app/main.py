@@ -3,7 +3,7 @@ import os
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.v1 import start
+from app.api.v1 import profiles, start
 from app.version import SERVER_BUILD_DATE, SERVER_VERSION
 
 app = FastAPI(title="Marketplace Health Plan Finder API")
@@ -24,6 +24,7 @@ app.add_middleware(
 )
 
 app.include_router(start.router, prefix="/v1", tags=["start"])
+app.include_router(profiles.router, prefix="/v1", tags=["profiles"])
 
 
 @app.get("/health")

@@ -16,6 +16,18 @@ export interface Person {
   medicines: NamedPick[]
 }
 
+export interface Preferences {
+  profile: "low" | "medium" | "high" | "custom"
+  copay: number
+  deductible: number
+  oopMax: number
+  copayStrict: boolean
+  deductibleStrict: boolean
+  oopMaxStrict: boolean
+  careLevel: "low" | "medium" | "high"
+  weights: { cost: number; sliderFit: number; niceToHave: number; quality: number }
+}
+
 export interface Household {
   zip?: string
   monthlyTaxCredit?: number
@@ -24,6 +36,7 @@ export interface Household {
   creditToUse?: number
   people?: Person[]
   everyoneOnApplication?: boolean
+  preferences?: Preferences
 }
 
 const STORAGE_KEY = "mhph.household"

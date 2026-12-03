@@ -12,8 +12,15 @@ from the public use files loaded into our own DB — see [STATUS.md](STATUS.md))
   read at runtime by the backend's managed identity. `.env.example` documents
   the name only.
 
-Status: **requested 2026-12-02, pending.** This runbook is the checklist for
-when it arrives.
+Status: **received 2026-12-03.** Provisioned:
+- Stored in Key Vault as secret `planfinder-cms-api-key` (step 2 ✓)
+- `planfinder-api` managed identity granted "Key Vault Secrets User" (step 3 ✓)
+- Verified the key works against the live CMS API (counties-by-zip → 200)
+- Also in local `.env` as `CMS_API_KEY` for dev
+
+Still TODO: the backend code that reads it and the throttled client (step 4) —
+no backend code uses the key yet. Expires ~60 days from issue (≈2027-02-01);
+see rotation (step 6).
 
 ## 1. Request the key (if re-requesting)
 - Go to https://developer.cms.gov/marketplace-api/ and request production access.

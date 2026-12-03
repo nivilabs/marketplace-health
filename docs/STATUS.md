@@ -35,11 +35,12 @@ Last updated: 2026-12-03.
 - `tools/az_*.ps1` — health check, enable/disable, log tail
 - gitleaks pre-commit hook; Dependabot on
 
-## Blocked on the CMS Marketplace API key
+## CMS Marketplace API key — received & provisioned (2026-12-03)
 
-The key was **requested 2026-12-02, pending**. Setup steps when it arrives:
-[cms-api-key.md](cms-api-key.md). It gates every item in the next section that
-touches live CMS data (coverage checks, autocomplete).
+Key received, verified working, stored in Key Vault (`planfinder-cms-api-key`),
+backend managed identity granted read access, and in local `.env` for dev. See
+[cms-api-key.md](cms-api-key.md). The CMS-integration items below are now
+**unblocked** — but no backend code reads the key yet; that's the next build.
 
 ## Remaining work
 

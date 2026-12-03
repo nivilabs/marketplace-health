@@ -33,6 +33,19 @@ class StartResponse(BaseModel):
     links: StartLinks
 
 
+class LinksResponse(BaseModel):
+    medicare: str
+    medicaid: str
+
+
+@router.get("/links", response_model=LinksResponse)
+def get_links() -> LinksResponse:
+    """Medicare/Medicaid link-outs — unlike /start, these don't depend on a
+    ZIP at all, so they're a separate endpoint rather than an optional-zip
+    variant of /start."""
+    return LinksResponse(medicare=MEDICARE_URL, medicaid=MEDICAID_CONTACTS_URL)
+
+
 @router.get("/start", response_model=StartResponse)
 def get_start(zip: str = Query(..., pattern=r"^\d{5}$")) -> StartResponse:
     state = state_for_zip(zip)

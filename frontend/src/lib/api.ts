@@ -51,3 +51,14 @@ export async function fetchStart(zip: string): Promise<StartResult> {
   }
   return { ok: true, data: await response.json() }
 }
+
+export interface LinksInfo {
+  medicare: string
+  medicaid: string
+}
+
+export async function fetchLinks(): Promise<LinksInfo> {
+  const response = await fetch(`${API_BASE_URL}/v1/links`)
+  if (!response.ok) throw new Error(`/v1/links returned ${response.status}`)
+  return response.json()
+}

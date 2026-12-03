@@ -1,20 +1,13 @@
-import { useState } from "react"
-import { fetchStart } from "../lib/api"
+import { useEffect, useState } from "react"
+import { fetchLinks, fetchStart, type LinksInfo } from "../lib/api"
 
 type Choice = "marketplace" | "medicare" | "medicaid" | "state-exchange"
-
-// Medicare/Medicaid are fixed external links with no per-ZIP decision behind
-// them, unlike the state-marketplace logic below — so they stay as plain
-// constants here rather than requiring a backend round trip. The backend
-// also returns these same two URLs in /v1/start's response for the choices
-// that do need server-side logic.
-const MEDICARE_URL = "https://www.medicare.gov/plan-compare/"
-const MEDICAID_CONTACTS_URL = "https://www.medicaid.gov/about-us/where-can-people-get-help-medicaid-chip"
 
 export default function StartScreen() {
   const [zip, setZip] = useState("")
   const [choice, setChoice] = useState<Choice>("marketplace")
   const [loading, setLoading] = useState(false)
+  const [links, setLinks] = useState<LinksInfo | null>(null)
   const [result, setResult] = useState<
     | { kind: "continue" }
     | { kind: "not-launched"; state: string }
@@ -25,13 +18,25 @@ export default function StartScreen() {
     | null
   >(null)
 
+  // Prefetched on mount so clicking "Continue" for Medicare/Medicaid opens
+  // the link instantly instead of waiting on a request (and a cold-start,
+  // since the backend scales to zero when idle).
+  useEffect(() => {
+    fetchLinks()
+      .then(setLinks)
+      .catch(() => setLinks(null))
+  }, [])
+
   async function handleContinue() {
-    if (choice === "medicare") {
-      window.open(MEDICARE_URL, "_blank", "noopener,noreferrer")
-      return
-    }
-    if (choice === "medicaid") {
-      window.open(MEDICAID_CONTACTS_URL, "_blank", "noopener,noreferrer")
+    if (choice === "medicare" || choice === "medicaid") {
+      setLoading(true)
+      const resolved = links ?? (await fetchLinks().catch(() => null))
+      setLoading(false)
+      if (!resolved) {
+        setResult({ kind: "network-error" })
+        return
+      }
+      window.open(resolved[choice], "_blank", "noopener,noreferrer")
       return
     }
 
@@ -50,15 +55,15 @@ export default function StartScreen() {
       return
     }
 
-    const { state, state_name, links, launched } = outcome.data
+    const { state, state_name, links: startLinks, launched } = outcome.data
 
     if (choice === "state-exchange") {
-      if (links.state_marketplace) {
+      if (startLinks.state_marketplace) {
         setResult({
           kind: "state-exchange",
           state,
-          name: links.state_marketplace.name,
-          url: links.state_marketplace.url,
+          name: startLinks.state_marketplace.name,
+          url: startLinks.state_marketplace.url,
         })
       } else {
         setResult({ kind: "uses-healthcare-gov", state: state_name })
@@ -67,12 +72,12 @@ export default function StartScreen() {
     }
 
     // choice === "marketplace"
-    if (links.state_marketplace) {
+    if (startLinks.state_marketplace) {
       setResult({
         kind: "state-exchange",
         state,
-        name: links.state_marketplace.name,
-        url: links.state_marketplace.url,
+        name: startLinks.state_marketplace.name,
+        url: startLinks.state_marketplace.url,
       })
       return
     }

@@ -4,6 +4,9 @@
 
 export interface NamedPick {
   name: string
+  // NPI (doctors) or RxCUI (medicines) from CMS autocomplete. Optional for
+  // backward-compat with picks saved before autocomplete existed.
+  code?: string
   mustKeep: boolean
 }
 

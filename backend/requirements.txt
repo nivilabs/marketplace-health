@@ -3,3 +3,8 @@
 
 fastapi==0.115.6
 uvicorn[standard]==0.32.1
+httpx==0.28.1
+
+# CMS API key resolution from Azure Key Vault (prod); local dev uses CMS_API_KEY env var.
+azure-identity==1.19.0
+azure-keyvault-secrets==4.9.0

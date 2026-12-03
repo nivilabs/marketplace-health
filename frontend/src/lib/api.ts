@@ -101,3 +101,29 @@ export async function fetchProfiles(): Promise<ProfilesInfo> {
   if (!response.ok) throw new Error(`/v1/profiles returned ${response.status}`)
   return response.json()
 }
+
+export interface DoctorResult {
+  npi: string
+  name: string
+  specialty?: string
+}
+
+export interface MedicineResult {
+  rxcui: string
+  name: string
+  strength?: string
+  route?: string
+}
+
+export async function fetchDoctors(q: string, zip: string): Promise<DoctorResult[]> {
+  const url = `${API_BASE_URL}/v1/doctors?q=${encodeURIComponent(q)}&zip=${encodeURIComponent(zip)}`
+  const response = await fetch(url)
+  if (!response.ok) throw new Error(`/v1/doctors returned ${response.status}`)
+  return response.json()
+}
+
+export async function fetchMedicines(q: string): Promise<MedicineResult[]> {
+  const response = await fetch(`${API_BASE_URL}/v1/medicines?q=${encodeURIComponent(q)}`)
+  if (!response.ok) throw new Error(`/v1/medicines returned ${response.status}`)
+  return response.json()
+}

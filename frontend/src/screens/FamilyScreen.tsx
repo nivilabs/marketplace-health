@@ -1,5 +1,7 @@
 import { useState } from "react"
 import { Link, useNavigate } from "react-router-dom"
+import Autocomplete from "../components/Autocomplete"
+import { fetchDoctors, fetchMedicines, type DoctorResult, type MedicineResult } from "../lib/api"
 import { loadHousehold, saveHousehold, type NamedPick, type Person } from "../lib/household"
 
 function makePerson(role: Person["role"]): Person {
@@ -22,10 +24,11 @@ export default function FamilyScreen() {
   const [everyoneOnApplication, setEveryoneOnApplication] = useState(
     stored.everyoneOnApplication ?? false,
   )
-  const [doctorInput, setDoctorInput] = useState<Record<string, string>>({})
-  const [medicineInput, setMedicineInput] = useState<Record<string, string>>({})
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState(false)
+
+  // Doctor search is per-ZIP (CMS requires it); set back on screen 1.
+  const zip = stored.zip ?? ""
 
   const parentCount = people.filter((p) => p.role === "parent").length
 
@@ -42,13 +45,16 @@ export default function FamilyScreen() {
     setSaved(false)
   }
 
-  function addPick(personId: string, field: "doctors" | "medicines", name: string) {
-    const trimmed = name.trim()
-    if (!trimmed) return
+  function addPick(personId: string, field: "doctors" | "medicines", pick: NamedPick) {
     setPeople((prev) =>
-      prev.map((p) =>
-        p.id === personId ? { ...p, [field]: [...p[field], { name: trimmed, mustKeep: true }] } : p,
-      ),
+      prev.map((p) => {
+        if (p.id !== personId) return p
+        // Ignore duplicates (same code, or same name when no code).
+        const exists = p[field].some((x) =>
+          pick.code ? x.code === pick.code : x.name === pick.name,
+        )
+        return exists ? p : { ...p, [field]: [...p[field], pick] }
+      }),
     )
     setError(null)
     setSaved(false)
@@ -216,32 +222,18 @@ export default function FamilyScreen() {
                   Doctors (optional)
                 </label>
                 {pickChips(person, "doctors")}
-                <div className="flex gap-2">
-                  <input
-                    id={`doctor-${person.id}`}
-                    value={doctorInput[person.id] ?? ""}
-                    onChange={(e) => setDoctorInput((prev) => ({ ...prev, [person.id]: e.target.value }))}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") {
-                        e.preventDefault()
-                        addPick(person.id, "doctors", doctorInput[person.id] ?? "")
-                        setDoctorInput((prev) => ({ ...prev, [person.id]: "" }))
-                      }
-                    }}
-                    placeholder="Type a doctor's name"
-                    className="flex-1 rounded-md border border-line bg-surface px-3 py-2 text-ink"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      addPick(person.id, "doctors", doctorInput[person.id] ?? "")
-                      setDoctorInput((prev) => ({ ...prev, [person.id]: "" }))
-                    }}
-                    className="rounded-md border border-line bg-surface px-3 py-2 text-sm font-medium text-ink hover:bg-accent-soft"
-                  >
-                    Add
-                  </button>
-                </div>
+                <Autocomplete<DoctorResult>
+                  id={`doctor-${person.id}`}
+                  placeholder="Search by doctor name"
+                  disabled={!zip}
+                  disabledNote="Enter your ZIP on the first screen to search doctors"
+                  search={(q) => fetchDoctors(q, zip)}
+                  getLabel={(d) => d.name}
+                  getSublabel={(d) => d.specialty}
+                  onPick={(d) =>
+                    addPick(person.id, "doctors", { name: d.name, code: d.npi, mustKeep: true })
+                  }
+                />
               </div>
 
               <div className="grid gap-1">
@@ -249,32 +241,16 @@ export default function FamilyScreen() {
                   Medicines (optional)
                 </label>
                 {pickChips(person, "medicines")}
-                <div className="flex gap-2">
-                  <input
-                    id={`medicine-${person.id}`}
-                    value={medicineInput[person.id] ?? ""}
-                    onChange={(e) => setMedicineInput((prev) => ({ ...prev, [person.id]: e.target.value }))}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") {
-                        e.preventDefault()
-                        addPick(person.id, "medicines", medicineInput[person.id] ?? "")
-                        setMedicineInput((prev) => ({ ...prev, [person.id]: "" }))
-                      }
-                    }}
-                    placeholder="Type a medicine's name"
-                    className="flex-1 rounded-md border border-line bg-surface px-3 py-2 text-ink"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      addPick(person.id, "medicines", medicineInput[person.id] ?? "")
-                      setMedicineInput((prev) => ({ ...prev, [person.id]: "" }))
-                    }}
-                    className="rounded-md border border-line bg-surface px-3 py-2 text-sm font-medium text-ink hover:bg-accent-soft"
-                  >
-                    Add
-                  </button>
-                </div>
+                <Autocomplete<MedicineResult>
+                  id={`medicine-${person.id}`}
+                  placeholder="Search by medicine name"
+                  search={(q) => fetchMedicines(q)}
+                  getLabel={(m) => m.name}
+                  getSublabel={(m) => [m.strength, m.route].filter(Boolean).join(" · ") || undefined}
+                  onPick={(m) =>
+                    addPick(person.id, "medicines", { name: m.name, code: m.rxcui, mustKeep: true })
+                  }
+                />
               </div>
             </div>
           )

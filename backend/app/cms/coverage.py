@@ -16,9 +16,12 @@ import asyncio
 
 from app.cms.client import get_cms_client
 
-# Keep each call small so one big household doesn't blow the URL length or the
-# CMS per-request limits; the client caches and merges, so chunking is cheap.
-_PLAN_CHUNK = 25
+# The CMS covered endpoints answer for only the FIRST plan id sent (verified
+# against the live API: the same plan returns its status when first, but is
+# dropped when another id precedes it). So we must query ONE plan per call.
+# The client caches (24h) and merges in-flight duplicates, so this stays cheap
+# on repeat and for the handful of plans we actually display.
+_PLAN_CHUNK = 1
 
 # A must-keep code is satisfied only by these. NotCovered and DataNotProvided
 # both fail (CLAUDE.md: DataNotProvided is "unknown", never "covered").
@@ -31,7 +34,11 @@ def _chunks(items: list[str], size: int):
 
 
 async def _coverage(path: str, code_param: str, code_key: str, codes: list[str], scids: list[str], year: str) -> dict[tuple[str, str], str]:
-    """Return {(scid, code): status}. Missing pairs default to DataNotProvided."""
+    """Return {(scid, code): status}. Missing pairs default to DataNotProvided.
+
+    One code per call: the CMS endpoints return only the FIRST code's results
+    when several are sent together (verified against live API), silently dropping
+    the rest. Plan IDs can still be batched — those come back in full."""
     codes = list(dict.fromkeys(c for c in codes if c))
     scids = list(dict.fromkeys(s for s in scids if s))
     if not codes or not scids:
@@ -39,15 +46,16 @@ async def _coverage(path: str, code_param: str, code_key: str, codes: list[str],
 
     result: dict[tuple[str, str], str] = {(s, c): "DataNotProvided" for s in scids for c in codes}
 
-    async def fetch(chunk: list[str]):
+    async def fetch(code: str, chunk: list[str]):
         try:
             return await get_cms_client().get(
-                path, {code_param: codes, "planids": chunk, "year": year}
+                path, {code_param: code, "planids": chunk, "year": year}
             )
-        except Exception:  # noqa: BLE001 — a failed chunk leaves those pairs "unknown"
+        except Exception:  # noqa: BLE001 — a failed call leaves those pairs "unknown"
             return None
 
-    for raw in await asyncio.gather(*(fetch(c) for c in _chunks(scids, _PLAN_CHUNK))):
+    tasks = [fetch(code, chunk) for code in codes for chunk in _chunks(scids, _PLAN_CHUNK)]
+    for raw in await asyncio.gather(*tasks):
         rows = raw.get("coverage") if isinstance(raw, dict) else None
         for row in rows or []:
             if not isinstance(row, dict):

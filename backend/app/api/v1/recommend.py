@@ -50,6 +50,7 @@ class PlanOut(BaseModel):
     yearly_cost: float
     deductible: float | None
     moop: float | None
+    moop_family: float | None
     hsa_eligible: str | None
     score: float
     # Research document links (insurer's own files, via the CMS API).

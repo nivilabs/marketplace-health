@@ -47,7 +47,8 @@ class ScoredPlan:
     monthly_premium_full: float  # gross
     yearly_cost: float
     deductible: float | None
-    moop: float | None
+    moop: float | None  # individual out-of-pocket max
+    moop_family: float | None  # family out-of-pocket max (per group)
     hsa_eligible: str | None
     score: float = 0.0
     # Research document links (filled from the CMS API in the recommend endpoint).
@@ -92,7 +93,7 @@ def _candidate_plans(conn: sqlite3.Connection) -> list[sqlite3.Row]:
     # use the premium tax credit, so they're out of scope here.
     return conn.execute(
         "SELECT standard_component_id, plan_id, plan_marketing_name, issuer_id, metal_level, "
-        "plan_type, deductible_individual, moop_individual, hsa_eligible, formulary_url FROM plans "
+        "plan_type, deductible_individual, moop_individual, moop_family, hsa_eligible, formulary_url FROM plans "
         "WHERE csr_variation_type LIKE '%Standard%' AND metal_level != 'Catastrophic' "
         "GROUP BY standard_component_id"
     ).fetchall()
@@ -140,6 +141,7 @@ def rank(
                 yearly_cost=round(net * 12, 2),
                 deductible=ded,
                 moop=moop,
+                moop_family=p["moop_family"],
                 hsa_eligible=p["hsa_eligible"],
                 # Comes straight from our PUF DB (no CMS call needed). The CMS
                 # best-effort fetch in the recommend endpoint can still fill the

@@ -38,13 +38,26 @@ DEFAULT_STATES = ["TX"]
 csv.field_size_limit(10 * 1024 * 1024)
 
 
+import re
+
+# Leading currency amount in a PUF cell. Family MOOP/deductible cells carry a
+# suffix, e.g. "$21000 per group" / "$10500 per person"; individual cells are
+# plain "$10,500". Grab the first number either way; "Not Applicable"/"" -> None.
+_MONEY_RE = re.compile(r"-?\d[\d,]*(?:\.\d+)?")
+
+
 def _money(value: str) -> float | None:
-    """Parse a PUF currency cell ('$1,500.00', 'Not Applicable', '') to float|None."""
+    """Parse a PUF currency cell to float|None.
+
+    Handles '$1,500.00', '$21000 per group', 'Not Applicable', ''.
+    """
     if not value:
         return None
-    cleaned = value.replace("$", "").replace(",", "").strip()
+    m = _MONEY_RE.search(value.replace("$", ""))
+    if not m:
+        return None
     try:
-        return float(cleaned)
+        return float(m.group().replace(",", ""))
     except ValueError:
         return None
 

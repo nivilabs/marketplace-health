@@ -90,7 +90,8 @@ function PlanCard({ pick }: { pick: Top3Pick }) {
       <dl className="mt-1 grid gap-1 text-sm">
         <Row label="Full premium" value={`${money(p.monthly_premium_full)}/mo`} />
         <Row label="Deductible" value={p.deductible !== null ? money(p.deductible) : "—"} />
-        <Row label="Out-of-pocket max" value={p.moop !== null ? money(p.moop) : "—"} />
+        <Row label="OOP max (individual)" value={p.moop !== null ? money(p.moop) : "—"} />
+        {p.moop_family !== null && <Row label="OOP max (family)" value={money(p.moop_family)} />}
         <Row label="HSA eligible" value={p.hsa_eligible === "Yes" ? "Yes" : "No"} />
       </dl>
       <DocLinks p={p} />
@@ -217,7 +218,10 @@ export default function ResultsScreen() {
                           {p.deductible !== null ? money(p.deductible) : "—"}
                         </td>
                         <td className="px-3 py-2 text-right text-ink-muted tabular-nums">
-                          {p.moop !== null ? money(p.moop) : "—"}
+                          <div>{p.moop !== null ? money(p.moop) : "—"}</div>
+                          {p.moop_family !== null && (
+                            <div className="text-xs text-ink-muted/70">{money(p.moop_family)} family</div>
+                          )}
                         </td>
                         <td className="px-3 py-2 text-right text-ink-muted tabular-nums">{p.score}</td>
                       </tr>

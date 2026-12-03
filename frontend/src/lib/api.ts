@@ -144,6 +144,7 @@ export interface PlanOut {
   yearly_cost: number
   deductible: number | null
   moop: number | null
+  moop_family: number | null
   hsa_eligible: string | null
   score: number
   brochure_url: string | null

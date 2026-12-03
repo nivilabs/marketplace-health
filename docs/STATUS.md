@@ -50,6 +50,7 @@ CMS work: county lookup + coverage checks (section 2 below).
 - [ ] Download/load script for the CMS public use files (Rate PUF, Plan Attributes PUF, Benefits & Cost Sharing PUF) into the backend's own DB. Commit the script, never the files (CLAUDE.md).
 - [ ] Premium computation from the Rate PUF (age rating, tobacco, how children are counted, APTC applied only up to premium).
 - [ ] Pick + stand up the DB (SQLite file in the image for TX-only prototype, or a managed DB). Design doc leaves this open.
+- [ ] Load a ZIP→county crosswalk into the DB (source from Census/HUD, NOT by bulk-scraping the CMS API — ToS). Then `/v1/start` reads it locally instead of calling CMS per ZIP. Refresh with each yearly data load, not a cron. *(Decision 2026-12-03: fold into this pipeline; the 24h in-memory cache on the live CMS call is fine until then.)*
 
 ### 2. CMS API integration (needs the key)
 - [x] One throttled CMS client (`app/cms/client.py`): token bucket sized from `X-RateLimit-Limit-second`, backoff + jitter on 429, in-flight request merging, 24h cache. Key from Key Vault via managed identity (`app/cms/secrets.py`). *(Batched coverage calls come with coverage checks below.)*

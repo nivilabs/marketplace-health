@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react"
 import { Link, useNavigate } from "react-router-dom"
 import {
+  fetchCompare,
   fetchRecommend,
+  type CompareResponse,
   type PlanOut,
   type RecommendRequest,
   type RecommendResponse,
@@ -108,6 +110,219 @@ function Row({ label, value }: { label: string; value: string }) {
   )
 }
 
+const MAX_COMPARE = 3
+
+function Top10({ top10 }: { top10: PlanOut[] }) {
+  const [selected, setSelected] = useState<string[]>([])
+  const [compare, setCompare] = useState<
+    { kind: "idle" } | { kind: "loading" } | { kind: "error"; message: string } | { kind: "ok"; data: CompareResponse }
+  >({ kind: "idle" })
+
+  const toggle = (planId: string) =>
+    setSelected((cur) => {
+      if (cur.includes(planId)) return cur.filter((id) => id !== planId)
+      if (cur.length >= MAX_COMPARE) return cur // cap; user unticks to swap
+      return [...cur, planId]
+    })
+
+  const runCompare = async () => {
+    setCompare({ kind: "loading" })
+    const r = await fetchCompare(selected)
+    setCompare(r.ok ? { kind: "ok", data: r.data } : { kind: "error", message: r.message })
+  }
+
+  const atCap = selected.length >= MAX_COMPARE
+  return (
+    <section>
+      <div className="mb-2 flex items-center justify-between gap-3">
+        <h2 className="font-display text-xl font-semibold text-ink">Top 10</h2>
+        <span className="text-xs text-ink-muted">Tick up to {MAX_COMPARE} plans to compare benefits</span>
+      </div>
+      <div className="overflow-x-auto rounded-lg border border-line">
+        <table className="w-full text-sm">
+          <thead className="bg-surface text-left text-ink-muted">
+            <tr>
+              <th className="w-10 px-3 py-2"></th>
+              <th className="px-3 py-2 font-medium">Plan</th>
+              <th className="px-3 py-2 font-medium">Metal</th>
+              <th className="px-3 py-2 text-right font-medium">You pay/mo</th>
+              <th className="px-3 py-2 text-right font-medium">Deductible</th>
+              <th className="px-3 py-2 text-right font-medium">OOP max</th>
+              <th className="px-3 py-2 text-right font-medium">Match</th>
+            </tr>
+          </thead>
+          <tbody>
+            {top10.map((p: PlanOut) => {
+              const checked = selected.includes(p.plan_id)
+              return (
+                <tr key={p.plan_id} className={`border-t border-line ${checked ? "bg-accent-soft" : ""}`}>
+                  <td className="px-3 py-2">
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      disabled={!checked && atCap}
+                      onChange={() => toggle(p.plan_id)}
+                      aria-label={`Compare ${p.name}`}
+                      className="h-4 w-4 cursor-pointer accent-accent disabled:cursor-not-allowed disabled:opacity-40"
+                    />
+                  </td>
+                  <td className="px-3 py-2 text-ink">
+                    {p.brochure_url ? (
+                      <a
+                        href={p.brochure_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-accent hover:underline"
+                      >
+                        {p.name} ↗
+                      </a>
+                    ) : (
+                      p.name
+                    )}
+                  </td>
+                  <td className="px-3 py-2 text-ink-muted">{p.metal}</td>
+                  <td className="px-3 py-2 text-right font-medium text-ink tabular-nums">
+                    {money(p.monthly_premium)}
+                  </td>
+                  <td className="px-3 py-2 text-right text-ink-muted tabular-nums">
+                    {p.deductible !== null ? money(p.deductible) : "—"}
+                  </td>
+                  <td className="px-3 py-2 text-right text-ink-muted tabular-nums">
+                    <div>{p.moop !== null ? money(p.moop) : "—"}</div>
+                    {p.moop_family !== null && (
+                      <div className="text-xs text-ink-muted/70">{money(p.moop_family)} family</div>
+                    )}
+                  </td>
+                  <td className="px-3 py-2 text-right text-ink-muted tabular-nums">{p.score}</td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+
+      <div className="mt-3 flex items-center gap-3">
+        <button
+          onClick={runCompare}
+          disabled={selected.length < 2 || compare.kind === "loading"}
+          className="rounded-md bg-accent px-4 py-2 text-sm font-medium text-accent-ink hover:opacity-90 disabled:opacity-40"
+        >
+          {compare.kind === "loading" ? "Comparing…" : `Compare ${selected.length || ""} plans`.trim()}
+        </button>
+        {selected.length === 1 && <span className="text-xs text-ink-muted">Pick one more to compare.</span>}
+        {selected.length > 0 && (
+          <button onClick={() => setSelected([])} className="text-xs text-accent hover:underline">
+            Clear
+          </button>
+        )}
+      </div>
+
+      {compare.kind === "error" && (
+        <p className="mt-3 rounded-md bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200">
+          {compare.message}
+        </p>
+      )}
+      {compare.kind === "ok" && <CompareGrid data={compare.data} />}
+    </section>
+  )
+}
+
+function CompareGrid({ data }: { data: CompareResponse }) {
+  return (
+    <div className="mt-5">
+      <h3 className="mb-2 font-display text-lg font-semibold text-ink">
+        Side-by-side benefits
+      </h3>
+      <div className="overflow-x-auto rounded-lg border border-line">
+        <table className="w-full border-collapse text-sm">
+          <thead>
+            <tr>
+              <th className="sticky left-0 z-10 bg-surface px-3 py-2 text-left font-medium text-ink-muted">
+                Benefit
+              </th>
+              {data.plans.map((p) => (
+                <th key={p.plan_id} className="min-w-40 bg-surface px-3 py-2 text-left align-bottom">
+                  <div className="font-semibold text-ink">{p.name}</div>
+                  <div className="text-xs font-normal text-ink-muted">{p.metal}</div>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            <CompareSection label="Plan basics" span={data.plans.length} />
+            <CompareMoneyRow label="Deductible" plans={data.plans} pick={(p) => p.deductible} />
+            <CompareMoneyRow label="Out-of-pocket max (individual)" plans={data.plans} pick={(p) => p.moop} />
+            <CompareMoneyRow label="Out-of-pocket max (family)" plans={data.plans} pick={(p) => p.moop_family} />
+            <CompareSection label="Common medical events" span={data.plans.length} />
+            {data.benefits.map((b) => (
+              <tr key={b.name} className="border-t border-line">
+                <td className="sticky left-0 z-10 bg-canvas px-3 py-2 text-ink-muted">{b.label}</td>
+                {data.plans.map((p) => {
+                  const v = p.cells[b.name] ?? "—"
+                  return (
+                    <td
+                      key={p.plan_id}
+                      className={`px-3 py-2 tabular-nums ${
+                        v === "Not covered" ? "text-amber-700 dark:text-amber-300" : "text-ink"
+                      }`}
+                    >
+                      {v}
+                    </td>
+                  )
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="mt-2 text-xs text-ink-muted">
+        Standard in-network cost sharing from CMS public use files. A blank (—) means CMS didn’t publish
+        that service for the plan. Confirm details on the plan’s official documents before enrolling.
+      </p>
+    </div>
+  )
+}
+
+function CompareSection({ label, span }: { label: string; span: number }) {
+  return (
+    <tr>
+      <td className="sticky left-0 z-10 bg-accent-soft px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-accent">
+        {label}
+      </td>
+      <td className="bg-accent-soft" colSpan={span} />
+    </tr>
+  )
+}
+
+function CompareMoneyRow({
+  label,
+  plans,
+  pick,
+}: {
+  label: string
+  plans: CompareResponse["plans"]
+  pick: (p: CompareResponse["plans"][number]) => number | null
+}) {
+  const vals = plans.map(pick).filter((v): v is number => v !== null)
+  const best = vals.length ? Math.min(...vals) : null
+  return (
+    <tr className="border-t border-line">
+      <td className="sticky left-0 z-10 bg-canvas px-3 py-2 text-ink-muted">{label}</td>
+      {plans.map((p) => {
+        const v = pick(p)
+        return (
+          <td
+            key={p.plan_id}
+            className={`px-3 py-2 tabular-nums ${best !== null && v === best ? "font-semibold text-emerald-700 dark:text-emerald-300" : "text-ink"}`}
+          >
+            {v !== null ? money(v) : "—"}
+          </td>
+        )
+      })}
+    </tr>
+  )
+}
+
 export default function ResultsScreen() {
   const navigate = useNavigate()
   const [state, setState] = useState<
@@ -179,57 +394,7 @@ export default function ResultsScreen() {
               ))}
             </section>
 
-            <section>
-              <h2 className="mb-2 font-display text-xl font-semibold text-ink">Top 10</h2>
-              <div className="overflow-x-auto rounded-lg border border-line">
-                <table className="w-full text-sm">
-                  <thead className="bg-surface text-left text-ink-muted">
-                    <tr>
-                      <th className="px-3 py-2 font-medium">Plan</th>
-                      <th className="px-3 py-2 font-medium">Metal</th>
-                      <th className="px-3 py-2 text-right font-medium">You pay/mo</th>
-                      <th className="px-3 py-2 text-right font-medium">Deductible</th>
-                      <th className="px-3 py-2 text-right font-medium">OOP max</th>
-                      <th className="px-3 py-2 text-right font-medium">Match</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {state.data.top10.map((p: PlanOut) => (
-                      <tr key={p.plan_id} className="border-t border-line">
-                        <td className="px-3 py-2 text-ink">
-                          {p.brochure_url ? (
-                            <a
-                              href={p.brochure_url}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="text-accent hover:underline"
-                            >
-                              {p.name} ↗
-                            </a>
-                          ) : (
-                            p.name
-                          )}
-                        </td>
-                        <td className="px-3 py-2 text-ink-muted">{p.metal}</td>
-                        <td className="px-3 py-2 text-right font-medium text-ink tabular-nums">
-                          {money(p.monthly_premium)}
-                        </td>
-                        <td className="px-3 py-2 text-right text-ink-muted tabular-nums">
-                          {p.deductible !== null ? money(p.deductible) : "—"}
-                        </td>
-                        <td className="px-3 py-2 text-right text-ink-muted tabular-nums">
-                          <div>{p.moop !== null ? money(p.moop) : "—"}</div>
-                          {p.moop_family !== null && (
-                            <div className="text-xs text-ink-muted/70">{money(p.moop_family)} family</div>
-                          )}
-                        </td>
-                        <td className="px-3 py-2 text-right text-ink-muted tabular-nums">{p.score}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </section>
+            <Top10 top10={state.data.top10} />
 
             <section className="grid gap-2 rounded-lg border border-line bg-accent-soft p-4">
               <h2 className="font-display text-lg font-semibold text-ink">Ready to enroll?</h2>

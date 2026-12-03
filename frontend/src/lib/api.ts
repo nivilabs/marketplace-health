@@ -209,6 +209,55 @@ export async function fetchRecommend(body: RecommendRequest): Promise<RecommendR
   return { ok: true, data: await response.json() }
 }
 
+export interface BenefitRow {
+  name: string
+  label: string
+}
+
+export interface PlanCompare {
+  plan_id: string
+  standard_component_id: string
+  name: string
+  metal: string
+  plan_type: string | null
+  deductible: number | null
+  moop: number | null
+  moop_family: number | null
+  cells: Record<string, string>
+}
+
+export interface CompareResponse {
+  benefits: BenefitRow[]
+  plans: PlanCompare[]
+}
+
+export type CompareResult =
+  | { ok: true; data: CompareResponse }
+  | { ok: false; status: number; message: string }
+
+export async function fetchCompare(planIds: string[]): Promise<CompareResult> {
+  let response: Response
+  try {
+    response = await fetch(`${API_BASE_URL}/v1/plans/compare`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ plan_ids: planIds }),
+    })
+  } catch {
+    return { ok: false, status: 0, message: "We couldn't reach the server. Please try again." }
+  }
+  if (!response.ok) {
+    let detail = "Something went wrong."
+    try {
+      detail = (await response.json()).detail ?? detail
+    } catch {
+      /* ignore */
+    }
+    return { ok: false, status: response.status, message: detail }
+  }
+  return { ok: true, data: await response.json() }
+}
+
 export async function fetchDoctors(q: string, zip: string): Promise<DoctorResult[]> {
   const url = `${API_BASE_URL}/v1/doctors?q=${encodeURIComponent(q)}&zip=${encodeURIComponent(zip)}`
   const response = await fetch(url)

@@ -146,6 +146,50 @@ async def _attach_docs(plans: list[ScoredPlan], year: str) -> None:
                     setattr(sp, k, docs.get(k))
 
 
+def _covered_count(scid: str, cov_sets: dict[str, set[str]], codes: list[str]) -> int:
+    return sum(1 for c in codes if scid in cov_sets.get(c, ()))
+
+
+def _coverage_top3(
+    ranked: list[ScoredPlan], cov_sets: dict[str, set[str]], codes: list[str]
+) -> list[tuple[str, str, ScoredPlan]]:
+    """Top 3 when the user listed doctors/meds: a coverage hero, cheapest, and
+    best protection. `ranked` is cost-sorted (ranked[0] = cheapest net premium)."""
+    n_known = sum(1 for c in codes if cov_sets.get(c))  # items we actually have data for
+    picks: list[tuple[str, str, ScoredPlan]] = []
+    used: set[str] = set()
+
+    # Hero: keeps the most of your doctors+meds; ties broken by lowest premium.
+    hero = max(
+        ranked,
+        key=lambda p: (_covered_count(p.standard_component_id, cov_sets, codes), -p.monthly_premium),
+    )
+    kept = _covered_count(hero.standard_component_id, cov_sets, codes)
+    reason = (
+        f"Keeps all {n_known} of your doctors & medicines — lowest price among them."
+        if kept >= n_known and n_known > 0
+        else f"Keeps {kept} of {n_known} of your doctors & medicines at the lowest price."
+    )
+    picks.append(("best_match", reason, hero))
+    used.add(hero.plan_id)
+
+    cheapest = next((p for p in ranked if p.plan_id not in used), None)
+    if cheapest:
+        picks.append(("lowest_cost", f"Lowest monthly premium — ${cheapest.monthly_premium:.0f}/mo.", cheapest))
+        used.add(cheapest.plan_id)
+
+    protection = min(
+        (p for p in ranked if p.plan_id not in used and p.moop is not None),
+        key=lambda p: p.moop,
+        default=None,
+    )
+    if protection:
+        picks.append(
+            ("best_protection", f"Lowest worst case - ${protection.moop:,.0f} out-of-pocket max.", protection)
+        )
+    return picks
+
+
 @router.post("/plans/recommend", response_model=RecommendResponse)
 async def recommend(req: RecommendRequest) -> RecommendResponse:
     if not store.db_exists():
@@ -235,7 +279,15 @@ async def recommend(req: RecommendRequest) -> RecommendResponse:
             detail="No plans cover everyone's must-match doctors and medicines. Try turning off a match toggle.",
         )
 
-    top3_pairs = pick_top3(ranked)
+    # Build the Top 3. When the household entered doctors/medicines, make the
+    # hero pick coverage-aware: the cheapest plan that keeps the MOST of them —
+    # directly answering "which affordable plan keeps my doctors & meds?" rather
+    # than a hard AND filter that one narrowly-covered drug could collapse.
+    codes = npis + rxcuis
+    if codes and cov_sets:
+        top3_pairs = _coverage_top3(ranked, cov_sets, codes)
+    else:
+        top3_pairs = pick_top3(ranked)
 
     # Plans we'll actually show (Top 10 + any Top-3 pick outside it). Same
     # ScoredPlan objects back both views.

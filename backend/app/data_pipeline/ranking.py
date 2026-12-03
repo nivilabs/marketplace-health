@@ -197,10 +197,12 @@ def rank(
             1,
         )
 
-    # Score desc, then break ties deterministically by real cost: lower yearly
-    # cost, then lower OOP max. Keeps identically-scored plans from ordering
-    # randomly (common once a big credit zeroes many premiums).
-    priced.sort(key=lambda p: (-p.score, p.yearly_cost, p.moop if p.moop is not None else 9e9))
+    # Cost-first ordering — the human default ("what do I actually pay each
+    # month?"). Sort by net monthly premium, then yearly cost, then OOP max.
+    # The blended `score` is still computed (shown as a column + drives the
+    # "Best match" card), but it no longer decides the list order — a $1,036/mo
+    # plan must never sit above a $268/mo one. Users can re-tilt via the sliders.
+    priced.sort(key=lambda p: (p.monthly_premium, p.yearly_cost, p.moop if p.moop is not None else 9e9))
     return priced, removed
 
 
@@ -223,20 +225,17 @@ def pick_top3(ranked: list[ScoredPlan]) -> list[tuple[str, str, ScoredPlan]]:
     picks: list[tuple[str, str, ScoredPlan]] = []
     used: set[str] = set()
 
-    best = ranked[0]
-    picks.append(("best_match", "Highest overall match for your preferences and budget.", best))
-    used.add(best.plan_id)
+    # Lowest monthly cost first — the list is cost-sorted, so ranked[0] is the
+    # cheapest net premium. This is the headline "what you pay" pick.
+    cheapest = ranked[0]
+    picks.append(("lowest_cost", f"Lowest monthly premium — {('$%.0f/mo' % cheapest.monthly_premium)}.", cheapest))
+    used.add(cheapest.plan_id)
 
-    cheapest = min((p for p in ranked if p.plan_id not in used), key=lambda p: p.yearly_cost, default=None)
-    if cheapest:
-        delta = round(cheapest.yearly_cost - best.yearly_cost)
-        reason = (
-            f"About ${abs(delta):,}/year less than the best match."
-            if delta < 0
-            else "Lowest total yearly cost."
-        )
-        picks.append(("lowest_cost", reason, cheapest))
-        used.add(cheapest.plan_id)
+    # Best match — highest blended score among the rest (balances value + fit).
+    best = max((p for p in ranked if p.plan_id not in used), key=lambda p: p.score, default=None)
+    if best:
+        picks.append(("best_match", "Best overall balance of cost and coverage for your preferences.", best))
+        used.add(best.plan_id)
 
     protect_pool = [p for p in ranked if p.plan_id not in used and p.moop is not None and p.score >= 70]
     if not protect_pool:

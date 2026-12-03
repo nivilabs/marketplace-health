@@ -16,6 +16,21 @@ const money = (n: number) => `$${Math.round(n).toLocaleString()}`
 
 const COVERED = new Set(["Covered", "GenericCovered"])
 
+// Compact per-plan coverage summary for a table cell, e.g. "✓ 2/2" or "✗ 1/2".
+function covSummary(
+  picks: CodedPick[],
+  coverage: Record<string, string>,
+): { text: string; cls: string } {
+  if (picks.length === 0) return { text: "—", cls: "text-ink-muted" }
+  const total = picks.length
+  const kept = picks.filter((p) => COVERED.has(coverage[p.code] ?? "")).length
+  const dropped = picks.filter((p) => (coverage[p.code] ?? "") === "NotCovered").length
+  if (dropped > 0) return { text: `✗ ${kept}/${total}`, cls: "text-red-700 dark:text-red-300" }
+  if (kept === total) return { text: `✓ ${total}/${total}`, cls: "text-emerald-700 dark:text-emerald-300" }
+  if (kept > 0) return { text: `${kept}/${total}`, cls: "text-emerald-700 dark:text-emerald-300" }
+  return { text: `? ${total}`, cls: "text-ink-muted" }
+}
+
 // One coverage status -> short label + tone class.
 function coverageCell(status: string | undefined): { text: string; cls: string } {
   switch (status) {
@@ -74,8 +89,12 @@ function buildRequest(): { body: RecommendRequest | null; problem: string | null
       weights: prefs?.weights,
       doctors: pick("doctors"),
       medicines: pick("medicines"),
-      match_doctors: !!prefs?.matchDoctors,
-      match_medicines: !!prefs?.matchMedicines,
+      // Coverage is informational + drives the Top-3 hero pick — never a hard
+      // filter. Showing all plans (not just those covering everything) is the
+      // point: we rank the full set so one narrowly-covered drug can't hide
+      // affordable options the user may still want.
+      match_doctors: false,
+      match_medicines: false,
     },
   }
 }
@@ -221,7 +240,14 @@ function Top10({
 }) {
   const [selected, setSelected] = useState<string[]>([])
   const [showAll, setShowAll] = useState(false)
-  const rows = showAll ? allPlans : top10
+  // Backend returns cost-sorted (cheapest first). The cost header toggles asc/desc.
+  const [costAsc, setCostAsc] = useState(true)
+  const base = showAll ? allPlans : top10
+  const rows = [...base].sort((a, b) =>
+    costAsc ? a.monthly_premium - b.monthly_premium : b.monthly_premium - a.monthly_premium,
+  )
+  const hasDoctors = doctors.length > 0
+  const hasMeds = medicines.length > 0
   const [compare, setCompare] = useState<
     { kind: "idle" } | { kind: "loading" } | { kind: "error"; message: string } | { kind: "ok"; data: CompareResponse }
   >({ kind: "idle" })
@@ -255,9 +281,19 @@ function Top10({
               <th className="w-10 px-3 py-2"></th>
               <th className="px-3 py-2 font-medium">Plan</th>
               <th className="px-3 py-2 font-medium">Metal</th>
-              <th className="px-3 py-2 text-right font-medium">You pay/mo</th>
+              <th className="px-3 py-2 text-right font-medium">
+                <button
+                  type="button"
+                  onClick={() => setCostAsc((v) => !v)}
+                  className="inline-flex items-center gap-1 font-medium text-accent hover:underline"
+                >
+                  You pay/mo {costAsc ? "↑" : "↓"}
+                </button>
+              </th>
               <th className="px-3 py-2 text-right font-medium">Deductible</th>
               <th className="px-3 py-2 text-right font-medium">OOP max</th>
+              {hasDoctors && <th className="px-3 py-2 text-center font-medium">Doctors</th>}
+              {hasMeds && <th className="px-3 py-2 text-center font-medium">Meds</th>}
               <th className="px-3 py-2 text-right font-medium">Match</th>
             </tr>
           </thead>
@@ -308,6 +344,16 @@ function Top10({
                       <div className="text-xs text-ink-muted/70">{money(p.moop_family)} family</div>
                     )}
                   </td>
+                  {hasDoctors &&
+                    (() => {
+                      const c = covSummary(doctors, p.doctor_coverage)
+                      return <td className={`px-3 py-2 text-center font-medium tabular-nums ${c.cls}`}>{c.text}</td>
+                    })()}
+                  {hasMeds &&
+                    (() => {
+                      const c = covSummary(medicines, p.drug_coverage)
+                      return <td className={`px-3 py-2 text-center font-medium tabular-nums ${c.cls}`}>{c.text}</td>
+                    })()}
                   <td className="px-3 py-2 text-right text-ink-muted tabular-nums">{p.score}</td>
                 </tr>
               )

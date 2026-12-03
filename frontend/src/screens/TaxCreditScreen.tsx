@@ -201,7 +201,11 @@ export default function TaxCreditScreen() {
 
       {saved && !error && (
         <p className="rounded-md bg-emerald-50 p-3 text-sm text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200">
-          Saved. The next screen (family members) isn't built yet — this is where it will go.
+          Saved.{" "}
+          <Link to="/family" className="underline">
+            Continue to family members
+          </Link>
+          .
         </p>
       )}
 

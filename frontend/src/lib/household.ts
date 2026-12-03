@@ -1,12 +1,29 @@
 // Browser-local only, per CLAUDE.md: "Recent picks and settings live only
-// in browser local storage." Grows as more screens are built; a future
-// "Clear my data" button just needs to clear this one key.
+// in browser local storage." Grows as more screens are built; the
+// "Clear my data" menu item just needs to clear this one key.
+
+export interface NamedPick {
+  name: string
+  mustKeep: boolean
+}
+
+export interface Person {
+  id: string
+  role: "parent" | "child"
+  age?: number
+  tobacco?: boolean
+  doctors: NamedPick[]
+  medicines: NamedPick[]
+}
+
 export interface Household {
   zip?: string
   monthlyTaxCredit?: number
   csr?: "yes" | "no" | "unsure"
   useLessThanFull?: boolean
   creditToUse?: number
+  people?: Person[]
+  everyoneOnApplication?: boolean
 }
 
 const STORAGE_KEY = "mhph.household"

@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom"
 import HamburgerMenu from "./HamburgerMenu"
+import ServerStatus from "./ServerStatus"
 import ThemeToggle from "./ThemeToggle"
 
 export default function Header() {
@@ -13,6 +14,7 @@ export default function Header() {
         </Link>
 
         <div className="flex items-center gap-2">
+          <ServerStatus />
           <ThemeToggle />
           <HamburgerMenu />
         </div>

@@ -5,6 +5,18 @@ export const API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL ??
   "https://planfinder-api.icyfield-2a04cd4a.eastus.azurecontainerapps.io"
 
+/** Ping the backend's /health endpoint. Returns true if it answers OK. */
+export async function checkHealth(): Promise<boolean> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/health`, {
+      signal: AbortSignal.timeout(5000),
+    })
+    return res.ok
+  } catch {
+    return false
+  }
+}
+
 export interface VersionInfo {
   version: string
   build_date: string
@@ -134,6 +146,10 @@ export interface PlanOut {
   moop: number | null
   hsa_eligible: string | null
   score: number
+  brochure_url: string | null
+  benefits_url: string | null
+  formulary_url: string | null
+  network_url: string | null
 }
 
 export interface Top3Pick {
@@ -149,6 +165,7 @@ export interface RecommendResponse {
   monthly_aptc: number
   priced: number
   removed: number
+  enroll_url: string
   top3: Top3Pick[]
   top10: PlanOut[]
 }

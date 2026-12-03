@@ -42,6 +42,33 @@ function buildRequest(): { body: RecommendRequest | null; problem: string | null
   }
 }
 
+// Insurer's own documents (via the CMS API). These are for RESEARCH only —
+// enrollment with the tax credit must go through HealthCare.gov.
+function DocLinks({ p }: { p: PlanOut }) {
+  const docs: { label: string; url: string | null }[] = [
+    { label: "Brochure", url: p.brochure_url },
+    { label: "Formulary", url: p.formulary_url },
+    { label: "Network", url: p.network_url },
+  ]
+  const shown = docs.filter((d) => d.url)
+  if (shown.length === 0) return null
+  return (
+    <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs">
+      {shown.map((d) => (
+        <a
+          key={d.label}
+          href={d.url as string}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-accent hover:underline"
+        >
+          {d.label} ↗
+        </a>
+      ))}
+    </div>
+  )
+}
+
 function PlanCard({ pick }: { pick: Top3Pick }) {
   const p = pick.plan
   return (
@@ -66,6 +93,7 @@ function PlanCard({ pick }: { pick: Top3Pick }) {
         <Row label="Out-of-pocket max" value={p.moop !== null ? money(p.moop) : "—"} />
         <Row label="HSA eligible" value={p.hsa_eligible === "Yes" ? "Yes" : "No"} />
       </dl>
+      <DocLinks p={p} />
     </div>
   )
 }
@@ -167,7 +195,20 @@ export default function ResultsScreen() {
                   <tbody>
                     {state.data.top10.map((p: PlanOut) => (
                       <tr key={p.plan_id} className="border-t border-line">
-                        <td className="px-3 py-2 text-ink">{p.name}</td>
+                        <td className="px-3 py-2 text-ink">
+                          {p.brochure_url ? (
+                            <a
+                              href={p.brochure_url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-accent hover:underline"
+                            >
+                              {p.name} ↗
+                            </a>
+                          ) : (
+                            p.name
+                          )}
+                        </td>
                         <td className="px-3 py-2 text-ink-muted">{p.metal}</td>
                         <td className="px-3 py-2 text-right font-medium text-ink tabular-nums">
                           {money(p.monthly_premium)}
@@ -186,8 +227,26 @@ export default function ResultsScreen() {
               </div>
             </section>
 
+            <section className="grid gap-2 rounded-lg border border-line bg-accent-soft p-4">
+              <h2 className="font-display text-lg font-semibold text-ink">Ready to enroll?</h2>
+              <p className="text-sm text-ink-muted">
+                Pick a plan above to read its brochure, then enroll on HealthCare.gov. You must sign up
+                through the Marketplace to keep your {money(state.data.monthly_aptc)}/mo tax credit —
+                buying directly from an insurer can forfeit it.
+              </p>
+              <a
+                href={state.data.enroll_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-1 w-fit rounded-md bg-accent px-4 py-2 text-sm font-medium text-accent-ink hover:opacity-90"
+              >
+                Enroll at HealthCare.gov ↗
+              </a>
+            </section>
+
             <p className="text-xs text-ink-muted">
-              Information only. Not affiliated with HealthCare.gov or CMS. Enroll at HealthCare.gov.
+              Information only. Not affiliated with HealthCare.gov or CMS. Plan brochures and documents
+              are published by each insurer.
             </p>
           </>
         )}

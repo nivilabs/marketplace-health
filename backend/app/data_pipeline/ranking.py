@@ -38,6 +38,7 @@ class Prefs:
 @dataclass
 class ScoredPlan:
     plan_id: str
+    standard_component_id: str
     name: str
     issuer_id: str
     metal: str
@@ -49,6 +50,11 @@ class ScoredPlan:
     moop: float | None
     hsa_eligible: str | None
     score: float = 0.0
+    # Research document links (filled from the CMS API in the recommend endpoint).
+    brochure_url: str | None = None
+    benefits_url: str | None = None
+    formulary_url: str | None = None
+    network_url: str | None = None
 
 
 def _rate_map(conn: sqlite3.Connection, rating_area: str, bands: set[str]) -> dict:
@@ -86,7 +92,7 @@ def _candidate_plans(conn: sqlite3.Connection) -> list[sqlite3.Row]:
     # use the premium tax credit, so they're out of scope here.
     return conn.execute(
         "SELECT standard_component_id, plan_id, plan_marketing_name, issuer_id, metal_level, "
-        "plan_type, deductible_individual, moop_individual, hsa_eligible FROM plans "
+        "plan_type, deductible_individual, moop_individual, hsa_eligible, formulary_url FROM plans "
         "WHERE csr_variation_type LIKE '%Standard%' AND metal_level != 'Catastrophic' "
         "GROUP BY standard_component_id"
     ).fetchall()
@@ -124,6 +130,7 @@ def rank(
         priced.append(
             ScoredPlan(
                 plan_id=p["plan_id"],
+                standard_component_id=p["standard_component_id"],
                 name=p["plan_marketing_name"],
                 issuer_id=p["issuer_id"],
                 metal=p["metal_level"],
@@ -134,6 +141,10 @@ def rank(
                 deductible=ded,
                 moop=moop,
                 hsa_eligible=p["hsa_eligible"],
+                # Comes straight from our PUF DB (no CMS call needed). The CMS
+                # best-effort fetch in the recommend endpoint can still fill the
+                # brochure/benefits/network links on top of this.
+                formulary_url=p["formulary_url"],
             )
         )
 

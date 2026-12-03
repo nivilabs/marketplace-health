@@ -1,6 +1,8 @@
 """POST /v1/plans/recommend — Top 3 / Top 10 for a household, priced from the
 local plan DB. No live CMS calls (doctor/drug coverage status comes later)."""
 
+import asyncio
+
 import httpx
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
@@ -50,6 +52,11 @@ class PlanOut(BaseModel):
     moop: float | None
     hsa_eligible: str | None
     score: float
+    # Research document links (insurer's own files, via the CMS API).
+    brochure_url: str | None = None
+    benefits_url: str | None = None
+    formulary_url: str | None = None
+    network_url: str | None = None
 
 
 class Top3Out(BaseModel):
@@ -65,12 +72,46 @@ class RecommendResponse(BaseModel):
     monthly_aptc: float
     priced: int
     removed: int
+    enroll_url: str
     top3: list[Top3Out]
     top10: list[PlanOut]
 
 
+# To enroll WITH the premium tax credit you must go through the Marketplace —
+# signing up directly with the insurer can forfeit the APTC. Research links
+# (brochure/SBC/formulary/network) point at the insurer's own documents; this
+# is the one "go enroll" path.
+ENROLL_URL = "https://www.healthcare.gov/"
+
+_DOC_FIELDS = ("brochure_url", "benefits_url", "formulary_url", "network_url")
+
+
 def _to_out(p: ScoredPlan) -> PlanOut:
     return PlanOut(**p.__dict__)
+
+
+async def _attach_docs(plans: list[ScoredPlan], year: str) -> None:
+    """Best-effort: fetch each shown plan's document URLs from the CMS API
+    (throttled + 24h-cached). Failures just leave the links empty."""
+    by_scid: dict[str, list[ScoredPlan]] = {}
+    for p in plans:
+        by_scid.setdefault(p.standard_component_id, []).append(p)
+
+    async def fetch(scid: str):
+        try:
+            raw = await get_cms_client().get(f"/plans/{scid}", {"year": year})
+        except Exception:  # noqa: BLE001 — links are optional
+            return scid, {}
+        detail = raw.get("plan", raw) if isinstance(raw, dict) else {}
+        return scid, {k: detail.get(k) for k in _DOC_FIELDS}
+
+    for scid, docs in await asyncio.gather(*(fetch(s) for s in by_scid)):
+        for sp in by_scid[scid]:
+            for k in _DOC_FIELDS:
+                # Don't overwrite a value we already have (e.g. formulary_url
+                # from the DB) with a missing CMS field.
+                if docs.get(k):
+                    setattr(sp, k, docs.get(k))
 
 
 @router.post("/plans/recommend", response_model=RecommendResponse)
@@ -116,7 +157,18 @@ async def recommend(req: RecommendRequest) -> RecommendResponse:
     if not ranked:
         raise HTTPException(status_code=404, detail="No plans found for this area.")
 
-    top3 = [Top3Out(pick=pid, reason=reason, plan=_to_out(p)) for pid, reason, p in pick_top3(ranked)]
+    top3_pairs = pick_top3(ranked)
+
+    # Fetch document links for just the plans we'll show (Top 10 + any Top-3
+    # pick outside it). Same ScoredPlan objects back the top3 and top10 views,
+    # so attaching once updates both.
+    shown: dict[str, ScoredPlan] = {p.plan_id: p for p in ranked[:10]}
+    for _pid, _reason, p in top3_pairs:
+        shown[p.plan_id] = p
+    year = (store.meta() or {}).get("plan_year", "2027")
+    await _attach_docs(list(shown.values()), year)
+
+    top3 = [Top3Out(pick=pid, reason=reason, plan=_to_out(p)) for pid, reason, p in top3_pairs]
     return RecommendResponse(
         rating_area=rating_area,
         county=county.get("name", ""),
@@ -124,6 +176,7 @@ async def recommend(req: RecommendRequest) -> RecommendResponse:
         monthly_aptc=req.monthly_aptc,
         priced=len(ranked),
         removed=removed,
+        enroll_url=ENROLL_URL,
         top3=top3,
         top10=[_to_out(p) for p in ranked[:10]],
     )

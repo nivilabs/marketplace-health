@@ -3,7 +3,7 @@
 Living tracker of what's built vs. what's left. The full design is in
 [design.md](design.md); this is the "where are we" companion. Dates are absolute.
 
-Last updated: 2026-12-03 (plan-data SQLite pipeline live).
+Last updated: 2026-12-03 (Results screen live — real premiums + Top 3/10).
 
 **Nationwide note:** the loader's state list is a parameter — TX now (for the
 5-household match-test gate), widen to all HealthCare.gov states later. "USA-wide"
@@ -56,7 +56,7 @@ CMS work: county lookup + coverage checks (section 2 below).
 - [x] **DB stood up**: SQLite on a persistent **Azure Files share** (`planfinderdata`/`plandata`), mounted into `planfinder-api` at `/data` (Container Apps local FS is ephemeral). Survives restarts — verified.
 - [x] **Load script** `app/data_pipeline/load_puf.py`: streams the Rate + Plan Attributes PUFs (keyless), filters by state (param — TX now), builds `meta`/`plans`/`rates`. Backend builds it in the background on startup if missing; `GET /v1/data-version`, `GET /v1/plans/sample`, protected `POST /v1/data/refresh`. Live: 2027 TX, 4,473 plans + 223,533 rates.
 - [ ] **Benefits & Cost-Sharing PUF** (per-benefit copays/coinsurance) — second load pass; needed for the compare table + OOP estimate.
-- [ ] Premium computation from the Rate PUF (age rating, tobacco, how children are counted, APTC applied only up to premium) — needs a ZIP/county→rating-area crosswalk (below).
+- [x] Premium computation (`premiums.py`): per-member rate by age band + tobacco, CMS 3-oldest-children-under-21 rule, net = max(0, gross - APTC). ZIP→county→rating area via `rating_areas.py` (all 254 TX counties from CMS CCIIO).
 - [ ] Load a ZIP→county / county→rating-area crosswalk into the DB (Census/HUD for ZIP→county; CMS rating-area definitions — NOT bulk-scraping the live CMS API per ToS). Then `/v1/start` reads it locally instead of calling CMS per ZIP. Refresh with each yearly data load, not a cron. *(Decision 2026-12-03: fold into this pipeline; the 24h cache on the live CMS call is fine until then.)*
 - [ ] Scheduled monthly refresh workflow calling `POST /v1/data/refresh` (data updates ~yearly; monthly check is cheap).
 - [ ] Data refinement: tighten CSR-variant filtering and $0-deductible handling in the loader (some rows show null deductible / return both base+variant).
@@ -69,10 +69,12 @@ CMS work: county lookup + coverage checks (section 2 below).
 - [ ] Coverage checks — `/providers/covered`, `/drugs/covered` (GenericCovered passes w/ note; DataNotProvided = "unknown", never "covered"). Batch these through the client.
 
 ### 3. Ranking + remaining screens
-- [ ] `POST /v1/plans/recommend` — hard filters (must-keep doctors/meds, Strict sliders) → yearly cost → weighted score → Top 3 (Best match / Lowest cost / Best protection) + Top 10. Uses the weights from `/v1/profiles`.
-- [ ] Screen 5 Results — Top 3 cards + Top 10 table, Family total / Per person switch, removed-plans line, live re-rank on slider move.
+- [x] `POST /v1/plans/recommend` — prices every TX plan from the local DB, scores on **cost + slider fit** (deductible/OOP vs targets), Strict filters, Top 3 (Best match / Lowest cost / Best protection) + Top 10. Catastrophic excluded. **Pending:** must-keep doctor/med hard filter + nice-to-have (needs coverage checks), quality (needs star-rating PUF), expected-OOP in yearly cost (needs Benefits PUF) — all neutral/omitted for now.
+- [x] Screen 5 Results — sticky summary strip (tax credit / plans found / best-match net, color-toned), Top 3 cards, Top 10 table. **Pending:** Family-total/Per-person switch, live re-rank on slider move, doctor/med coverage status.
 - [ ] `POST /v1/plans/compare` — up to 3 plans.
 - [ ] Screen 6 Compare — grouped metrics, cost bars w/ care-use slider + life events, doctor/medicine checks, document links, print/PDF.
+- [ ] CSR Silver variant handling in recommend (currently uses the standard variant's deductible/MOOP; CSR-eligible Silver should use the reduced-cost-sharing variant).
+- [ ] Multi-county ZIP: recommend uses the first county's rating area; may need to prompt when a ZIP spans areas with different pricing.
 
 ### 4. Replace prototype placeholders
 - [x] `backend/app/data/zip_lookup.py` — approximate ZIP3 ranges → CMS county lookup (done). File now holds only state-marketplace routing data.

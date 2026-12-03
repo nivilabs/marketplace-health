@@ -125,8 +125,88 @@ def _create_schema(conn: sqlite3.Connection) -> None:
             individual_tobacco_rate REAL
         );
         CREATE INDEX idx_rates_lookup ON rates(standard_component_id, rating_area, age);
+
+        CREATE TABLE benefits (
+            standard_component_id TEXT,   -- joins to plans.standard_component_id
+            benefit_name TEXT,            -- canonical CMS BenefitName (see SBC_BENEFITS)
+            copay TEXT,                   -- e.g. "$35.00", "$950.00 Copay after deductible"; NULL if n/a
+            coinsurance TEXT,             -- e.g. "50.00% Coinsurance after deductible"; NULL if n/a
+            covered TEXT,                 -- "Covered" / "Not Covered"
+            PRIMARY KEY (standard_component_id, benefit_name)
+        );
+        CREATE INDEX idx_benefits_scid ON benefits(standard_component_id);
         """
     )
+
+
+# The Summary of Benefits & Coverage "Common Medical Events" rows we surface in
+# the compare grid, as {canonical CMS BenefitName: (display label, sort order)}.
+# Exact strings matter — the PUF is matched on BenefitName verbatim.
+SBC_BENEFITS: dict[str, tuple[str, int]] = {
+    "Primary Care Visit to Treat an Injury or Illness": ("Primary care visit", 1),
+    "Specialist Visit": ("Specialist visit", 2),
+    "Preventive Care/Screening/Immunization": ("Preventive care", 3),
+    "Emergency Room Services": ("Emergency room", 4),
+    "Emergency Transportation/Ambulance": ("Ambulance", 5),
+    "Urgent Care Centers or Facilities": ("Urgent care", 6),
+    "Imaging (CT/PET Scans, MRIs)": ("Imaging (CT/MRI/PET)", 7),
+    "X-rays and Diagnostic Imaging": ("X-rays & diagnostic imaging", 8),
+    "Laboratory Outpatient and Professional Services": ("Lab tests", 9),
+    "Generic Drugs": ("Generic drugs", 10),
+    "Preferred Brand Drugs": ("Preferred brand drugs", 11),
+    "Non-Preferred Brand Drugs": ("Non-preferred brand drugs", 12),
+    "Specialty Drugs": ("Specialty drugs", 13),
+    "Outpatient Facility Fee (e.g., Ambulatory Surgery Center)": ("Outpatient surgery (facility)", 14),
+    "Inpatient Hospital Services (e.g., Hospital Stay)": ("Hospital stay (inpatient)", 15),
+    "Delivery and All Inpatient Services for Maternity Care": ("Maternity (delivery)", 16),
+    "Mental/Behavioral Health Outpatient Services": ("Mental health (outpatient)", 17),
+}
+
+
+def _clean_cell(value: str | None) -> str | None:
+    """PUF cost-sharing cell -> trimmed string, or None for blank/'Not Applicable'."""
+    v = (value or "").strip()
+    return None if not v or v.lower() == "not applicable" else v
+
+
+def _variant_priority(plan_id: str) -> int:
+    """Prefer the on-exchange standard variant (-01), then off-exchange (-00).
+    CSR variations (-02+) carry reduced cost-sharing and must not represent the
+    plan's standard benefits. Returns 0 for variants we skip."""
+    suffix = plan_id.rsplit("-", 1)[-1] if "-" in plan_id else ""
+    return {"01": 2, "00": 1}.get(suffix, 0)
+
+
+def _load_benefits(conn: sqlite3.Connection, zip_bytes: bytes, states: set[str]) -> int:
+    """Load per-plan cost-sharing for the curated SBC benefit set, keyed by the
+    standard (non-CSR) plan variant."""
+    # (scid, benefit) -> (variant_priority, copay, coins, covered)
+    best: dict[tuple[str, str], tuple[int, str | None, str | None, str | None]] = {}
+    for r in _rows_from_zip(zip_bytes):
+        if r.get("StateCode") not in states:
+            continue
+        name = r.get("BenefitName")
+        if name not in SBC_BENEFITS:
+            continue
+        prio = _variant_priority(r.get("PlanId") or "")
+        if prio == 0:
+            continue
+        scid = r.get("StandardComponentId")
+        if not scid:
+            continue
+        key = (scid, name)
+        if key in best and best[key][0] >= prio:
+            continue
+        best[key] = (
+            prio,
+            _clean_cell(r.get("CopayInnTier1")),
+            _clean_cell(r.get("CoinsInnTier1")),
+            r.get("IsCovered") or None,
+        )
+
+    batch = [(scid, name, cp, ci, cov) for (scid, name), (_p, cp, ci, cov) in best.items()]
+    conn.executemany("INSERT OR REPLACE INTO benefits VALUES (?,?,?,?,?)", batch)
+    return len(batch)
 
 
 def _load_plans(conn: sqlite3.Connection, zip_bytes: bytes, states: set[str]) -> int:
@@ -209,6 +289,7 @@ def build_database(out_path: str, states=None, plan_year=DEFAULT_PLAN_YEAR) -> d
     print(f"Downloading PUFs for plan year {plan_year}...", flush=True)
     plan_attr_zip = _download(f"{PUF_BASE}/{plan_year}/plan-attributes-puf.zip")
     rate_zip = _download(f"{PUF_BASE}/{plan_year}/rate-puf.zip")
+    benefits_zip = _download(f"{PUF_BASE}/{plan_year}/benefits-and-cost-sharing-puf.zip")
 
     # Build to a local temp file (fast local disk), then move onto the share.
     tmp_fd, tmp_path = tempfile.mkstemp(suffix=".sqlite")
@@ -227,12 +308,17 @@ def build_database(out_path: str, states=None, plan_year=DEFAULT_PLAN_YEAR) -> d
         n_rates = _load_rates(conn, rate_zip, states_set)
         print(f"  {n_rates} rate rows", flush=True)
 
+        print("Loading benefits...", flush=True)
+        n_benefits = _load_benefits(conn, benefits_zip, states_set)
+        print(f"  {n_benefits} benefit rows", flush=True)
+
         meta = {
             "plan_year": str(plan_year),
             "states": ",".join(sorted(states_set)),
             "loaded_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
             "plan_rows": str(n_plans),
             "rate_rows": str(n_rates),
+            "benefit_rows": str(n_benefits),
         }
         conn.executemany("INSERT INTO meta VALUES (?,?)", list(meta.items()))
         conn.commit()

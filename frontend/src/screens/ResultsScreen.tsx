@@ -105,7 +105,15 @@ function DocLinks({ p }: { p: PlanOut }) {
   )
 }
 
-function PlanCard({ pick }: { pick: Top3Pick }) {
+function PlanCard({
+  pick,
+  doctors,
+  medicines,
+}: {
+  pick: Top3Pick
+  doctors: CodedPick[]
+  medicines: CodedPick[]
+}) {
   const p = pick.plan
   return (
     <div className="grid gap-2 rounded-lg border border-line bg-surface p-4 shadow-sm">
@@ -130,36 +138,61 @@ function PlanCard({ pick }: { pick: Top3Pick }) {
         {p.moop_family !== null && <Row label="OOP max (family)" value={money(p.moop_family)} />}
         <Row label="HSA eligible" value={p.hsa_eligible === "Yes" ? "Yes" : "No"} />
       </dl>
-      <KeepsRow label="doctors" coverage={p.doctor_coverage} />
-      <KeepsRow label="medicines" coverage={p.drug_coverage} />
+      <KeepsRow label="doctors" picks={doctors} coverage={p.doctor_coverage} />
+      <KeepsRow label="medicines" picks={medicines} coverage={p.drug_coverage} />
       <DocLinks p={p} />
     </div>
   )
 }
 
-function KeepsRow({ label, coverage }: { label: string; coverage: Record<string, string> }) {
-  const codes = Object.keys(coverage)
-  if (codes.length === 0) return null
-  const covered = codes.filter((c) => COVERED.has(coverage[c])).length
-  const notCovered = codes.filter((c) => coverage[c] === "NotCovered").length
-  const unknown = codes.length - covered - notCovered
+function KeepsRow({
+  label,
+  picks,
+  coverage,
+}: {
+  label: string
+  picks: CodedPick[]
+  coverage: Record<string, string>
+}) {
+  if (picks.length === 0) return null
+  const names = (test: (status: string) => boolean) =>
+    picks.filter((d) => test(coverage[d.code] ?? "DataNotProvided")).map((d) => d.name)
+  const kept = names((s) => COVERED.has(s))
+  const dropped = names((s) => s === "NotCovered")
+  const unknown = names((s) => !COVERED.has(s) && s !== "NotCovered")
 
-  let text: string
-  let cls: string
-  if (notCovered > 0) {
-    text = `✗ Drops ${notCovered} of ${codes.length} ${label}`
-    cls = "text-red-700 dark:text-red-300"
-  } else if (covered === codes.length) {
-    text = `✓ Keeps all ${codes.length} ${label}`
-    cls = "text-emerald-700 dark:text-emerald-300"
-  } else if (covered > 0) {
-    text = `✓ Keeps ${covered} ${label}${unknown ? ` · ${unknown} unknown` : ""}`
-    cls = "text-emerald-700 dark:text-emerald-300"
-  } else {
-    text = `? ${codes.length} ${label} — coverage not listed`
-    cls = "text-ink-muted"
-  }
-  return <div className={`text-sm font-medium ${cls}`}>{text}</div>
+  const total = picks.length
+  const headline =
+    dropped.length > 0
+      ? { text: `✗ Drops ${dropped.length} of ${total} ${label}`, cls: "text-red-700 dark:text-red-300" }
+      : kept.length === total
+        ? { text: `✓ Keeps all ${total} ${label}`, cls: "text-emerald-700 dark:text-emerald-300" }
+        : kept.length > 0
+          ? { text: `✓ Keeps ${kept.length} of ${total} ${label}`, cls: "text-emerald-700 dark:text-emerald-300" }
+          : { text: `? ${label} coverage not listed`, cls: "text-ink-muted" }
+
+  return (
+    <div className="grid gap-0.5 text-sm">
+      <div className={`font-medium ${headline.cls}`}>{headline.text}</div>
+      {kept.length > 0 && (
+        <NameLine tone="text-emerald-700 dark:text-emerald-300" prefix="Keeps" names={kept} />
+      )}
+      {dropped.length > 0 && (
+        <NameLine tone="text-red-700 dark:text-red-300" prefix="Not covered" names={dropped} />
+      )}
+      {unknown.length > 0 && (
+        <NameLine tone="text-ink-muted" prefix="Unknown" names={unknown} />
+      )}
+    </div>
+  )
+}
+
+function NameLine({ tone, prefix, names }: { tone: string; prefix: string; names: string[] }) {
+  return (
+    <div className={`text-xs ${tone}`}>
+      <span className="font-medium">{prefix}:</span> {names.join(", ")}
+    </div>
+  )
 }
 
 function Row({ label, value }: { label: string; value: string }) {
@@ -546,7 +579,12 @@ export default function ResultsScreen() {
 
             <section className="grid gap-3 sm:grid-cols-3">
               {state.data.top3.map((t) => (
-                <PlanCard key={t.pick} pick={t} />
+                <PlanCard
+                  key={t.pick}
+                  pick={t}
+                  doctors={state.data.doctors}
+                  medicines={state.data.medicines}
+                />
               ))}
             </section>
 

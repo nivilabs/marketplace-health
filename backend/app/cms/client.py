@@ -11,6 +11,7 @@ param on every call. Everything is async (FastAPI endpoints await it).
 """
 
 import asyncio
+import json
 import random
 
 import httpx
@@ -108,6 +109,48 @@ class CMSClient:
         for attempt in range(MAX_RETRIES):
             await self._bucket.acquire()
             resp = await self._http.get(path, params=call_params)
+            self._adapt_rate(resp)
+
+            if resp.status_code == 429:
+                retry_after = resp.headers.get("Retry-After") or resp.headers.get("RateLimit-Reset")
+                base = float(retry_after) if (retry_after and retry_after.isdigit()) else 2 ** attempt
+                await asyncio.sleep(base + random.random())
+                continue
+
+            resp.raise_for_status()
+            return resp.json()
+
+        raise httpx.HTTPError(f"CMS API still rate-limited after {MAX_RETRIES} retries: {path}")
+
+    async def post(self, path: str, body: dict) -> object:
+        """POST a CMS endpoint with a JSON body. Same throttle/retry/24h-cache
+        as get(); cache key is the path + the JSON body (public query, no PII —
+        bodies carry only ZIP/county, ages and public NPIs/RxCUIs)."""
+        key = path + "?" + json.dumps(body, sort_keys=True)
+        cached = self._cache.get(key)
+        if cached and cached[0] > self._loop.time():
+            return cached[1]
+        existing = self._inflight.get(key)
+        if existing is not None:
+            return await existing
+
+        future: asyncio.Future = self._loop.create_future()
+        self._inflight[key] = future
+        try:
+            result = await self._post_fetch(path, body)
+            self._cache[key] = (self._loop.time() + CACHE_TTL_SECONDS, result)
+            future.set_result(result)
+            return result
+        except Exception as exc:
+            future.set_exception(exc)
+            raise
+        finally:
+            self._inflight.pop(key, None)
+
+    async def _post_fetch(self, path: str, body: dict) -> object:
+        for attempt in range(MAX_RETRIES):
+            await self._bucket.acquire()
+            resp = await self._http.post(path, params={"apikey": get_cms_api_key()}, json=body)
             self._adapt_rate(resp)
 
             if resp.status_code == 429:

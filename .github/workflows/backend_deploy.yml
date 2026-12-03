@@ -6,12 +6,13 @@ name: Backend Deploy → Azure Container Apps
 # Manual (workflow_dispatch) for now, same as calendar-ocr.
 #
 # Auth: OIDC federated credential on Entra app "nivi-github-deploy" — reuses
-# the same CI identity calendar-ocr's deploy uses, with an ADDITIONAL
-# federated credential trusting exactly
-# repo:nivilabs65/marketplace-health:ref:refs/heads/master, and an
-# ADDITIONAL Contributor role scoped to ONLY this project's Container App
-# (its access to calendarscan-api/ACR is untouched). No stored Azure secret;
-# the IDs below are identifiers, not credentials.
+# the same CI identity calendar-ocr's deploy uses, with ADDITIONAL federated
+# credentials trusting repo:nivilabs/marketplace-health:ref:refs/heads/master
+# (plus a numeric-ID "post-transfer" variant GitHub emits for a grace period
+# after the 2026-12-02 move from the nivilabs65 user to the nivilabs org),
+# and an ADDITIONAL Contributor role scoped to ONLY this project's Container
+# App (its access to calendarscan-api/ACR is untouched). No stored Azure
+# secret; the IDs below are identifiers, not credentials.
 
 on:
   workflow_dispatch:

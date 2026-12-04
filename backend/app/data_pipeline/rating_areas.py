@@ -78,6 +78,20 @@ _FL_AREA_COUNTIES: dict[int, list[str]] = {
     66: ["Walton"], 67: ["Washington"],
 }
 
+# Arizona: 7 multi-county rating areas. Source: CMS CCIIO "Arizona
+# Geographic Rating Areas" (az-gra). Confirmed still federal-platform via
+# live /plans/search before adding (2027: 104 plans for a Maricopa ZIP) —
+# unlike GA, which turned out to have moved to its own exchange.
+_AZ_AREA_COUNTIES: dict[int, list[str]] = {
+    1: ["Mohave", "Coconino", "Apache", "Navajo"],
+    2: ["Yavapai"],
+    3: ["La Paz", "Yuma"],
+    4: ["Maricopa"],
+    5: ["Pinal", "Gila"],
+    6: ["Pima", "Santa Cruz"],
+    7: ["Graham", "Greenlee", "Cochise"],
+}
+
 
 def _normalize(county_name: str) -> str:
     """Normalize a CMS county name ('Travis County') to a lookup key ('travis')."""
@@ -102,6 +116,7 @@ def _build_crosswalk(area_counties: dict[int, list[str]], expected_count: int, s
 _STATE_COUNTY_TO_AREA: dict[str, dict[str, int]] = {
     "TX": _build_crosswalk(_TX_AREA_COUNTIES, 254, "TX"),
     "FL": _build_crosswalk(_FL_AREA_COUNTIES, 67, "FL"),
+    "AZ": _build_crosswalk(_AZ_AREA_COUNTIES, 15, "AZ"),
 }
 
 

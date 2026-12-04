@@ -34,7 +34,7 @@ from app.data_pipeline import zip_county
 
 PUF_BASE = "https://download.cms.gov/marketplace-puf"
 DEFAULT_PLAN_YEAR = 2027
-DEFAULT_STATES = ["TX", "FL"]
+DEFAULT_STATES = ["TX", "FL", "AZ"]
 
 # csv field-size: some PUF columns (URLs, descriptions) are long.
 csv.field_size_limit(10 * 1024 * 1024)

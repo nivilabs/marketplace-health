@@ -71,6 +71,17 @@ STATE_HOUSEHOLDS: dict[str, list[dict]] = {
         {"label": "Miami 4-kid family", "zip": "33101",
          "members": [Member(45), Member(43), Member(16), Member(14), Member(10), Member(6)]},
     ],
+    # AZ rating-area gate: 7 multi-county areas (az-gra). Confirmed federal-
+    # platform via live /plans/search before adding (unlike GA).
+    "AZ": [
+        {"label": "Phoenix single 40", "zip": "85001", "members": [Member(40)]},
+        {"label": "Tucson couple 55+52", "zip": "85701", "members": [Member(55), Member(52)]},
+        {"label": "Prescott family 42/40/10/8", "zip": "86301",
+         "members": [Member(42), Member(40), Member(10), Member(8)]},
+        {"label": "Globe single 30 tobacco", "zip": "85501", "members": [Member(30, tobacco=True)]},
+        {"label": "Flagstaff 4-kid family", "zip": "86001",
+         "members": [Member(45), Member(43), Member(16), Member(14), Member(10), Member(6)]},
+    ],
 }
 
 # Every state we've told app/data/zip_lookup.py STATE_MARKETPLACES runs its

@@ -137,6 +137,7 @@ export interface PlanOut {
   plan_id: string
   name: string
   issuer_id: string
+  issuer_name: string | null
   metal: string
   plan_type: string | null
   monthly_premium: number
@@ -235,6 +236,7 @@ export interface PlanCompare {
   plan_id: string
   standard_component_id: string
   name: string
+  issuer_name: string | null
   metal: string
   plan_type: string | null
   deductible: number | null

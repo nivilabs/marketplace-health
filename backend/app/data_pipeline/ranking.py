@@ -61,6 +61,7 @@ class ScoredPlan:
     standard_component_id: str
     name: str
     issuer_id: str
+    issuer_name: str | None
     metal: str
     plan_type: str | None
     monthly_premium: float  # net (after APTC)
@@ -112,7 +113,7 @@ def _candidate_plans(conn: sqlite3.Connection) -> list[sqlite3.Row]:
     # One row per plan (the base/standard CSR variant). Catastrophic plans can't
     # use the premium tax credit, so they're out of scope here.
     return conn.execute(
-        "SELECT standard_component_id, plan_id, plan_marketing_name, issuer_id, metal_level, "
+        "SELECT standard_component_id, plan_id, plan_marketing_name, issuer_id, issuer_name, metal_level, "
         "plan_type, deductible_individual, deductible_family, moop_individual, moop_family, "
         "hsa_eligible, formulary_url FROM plans "
         "WHERE csr_variation_type LIKE '%Standard%' AND metal_level != 'Catastrophic' "
@@ -166,6 +167,7 @@ def rank(
                 standard_component_id=p["standard_component_id"],
                 name=p["plan_marketing_name"],
                 issuer_id=p["issuer_id"],
+                issuer_name=p["issuer_name"],
                 metal=p["metal_level"],
                 plan_type=p["plan_type"],
                 monthly_premium=net,

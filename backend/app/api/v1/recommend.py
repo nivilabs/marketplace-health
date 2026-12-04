@@ -55,6 +55,7 @@ class PlanOut(BaseModel):
     plan_id: str
     name: str
     issuer_id: str
+    issuer_name: str | None
     metal: str
     plan_type: str | None
     monthly_premium: float

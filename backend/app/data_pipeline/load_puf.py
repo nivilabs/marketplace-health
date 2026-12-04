@@ -100,6 +100,7 @@ def _create_schema(conn: sqlite3.Connection) -> None:
             standard_component_id TEXT,        -- 14-char base id (joins to rates)
             state TEXT,
             issuer_id TEXT,
+            issuer_name TEXT,
             plan_marketing_name TEXT,
             plan_type TEXT,
             metal_level TEXT,
@@ -160,6 +161,12 @@ SBC_BENEFITS: dict[str, tuple[str, int]] = {
     "Inpatient Hospital Services (e.g., Hospital Stay)": ("Hospital stay (inpatient)", 15),
     "Delivery and All Inpatient Services for Maternity Care": ("Maternity (delivery)", 16),
     "Mental/Behavioral Health Outpatient Services": ("Mental health (outpatient)", 17),
+    # Adult dental/vision are NOT essential health benefits — most ACA medical
+    # plans don't cover them at all. Surfacing them answers "does this plan
+    # marketed with 'Dental + Vision' in its name actually cover adults, or
+    # just the pediatric EHB every plan must carry?"
+    "Routine Dental Services (Adult)": ("Adult dental care", 18),
+    "Routine Eye Exam (Adult)": ("Adult vision exam", 19),
 }
 
 
@@ -224,6 +231,7 @@ def _load_plans(conn: sqlite3.Connection, zip_bytes: bytes, states: set[str]) ->
                 r.get("StandardComponentId"),
                 r.get("StateCode"),
                 r.get("IssuerId"),
+                r.get("IssuerMarketPlaceMarketingName"),
                 r.get("PlanMarketingName"),
                 r.get("PlanType"),
                 r.get("MetalLevel"),
@@ -240,13 +248,13 @@ def _load_plans(conn: sqlite3.Connection, zip_bytes: bytes, states: set[str]) ->
         )
         if len(batch) >= 2000:
             conn.executemany(
-                "INSERT OR REPLACE INTO plans VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", batch
+                "INSERT OR REPLACE INTO plans VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", batch
             )
             n += len(batch)
             batch = []
     if batch:
         conn.executemany(
-            "INSERT OR REPLACE INTO plans VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", batch
+            "INSERT OR REPLACE INTO plans VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", batch
         )
         n += len(batch)
     return n

@@ -33,6 +33,7 @@ class PlanCompare(BaseModel):
     plan_id: str
     standard_component_id: str
     name: str
+    issuer_name: str | None
     metal: str
     plan_type: str | None
     deductible: float | None
@@ -88,7 +89,7 @@ def compare(req: CompareRequest) -> CompareResponse:
         for pid in ids:
             scid = _scid(pid)
             prow = conn.execute(
-                "SELECT plan_marketing_name, metal_level, plan_type, deductible_individual, "
+                "SELECT plan_marketing_name, issuer_name, metal_level, plan_type, deductible_individual, "
                 "moop_individual, moop_family FROM plans WHERE standard_component_id = ? LIMIT 1",
                 (scid,),
             ).fetchone()
@@ -114,6 +115,7 @@ def compare(req: CompareRequest) -> CompareResponse:
                     plan_id=pid,
                     standard_component_id=scid,
                     name=prow["plan_marketing_name"],
+                    issuer_name=prow["issuer_name"],
                     metal=prow["metal_level"],
                     plan_type=prow["plan_type"],
                     deductible=prow["deductible_individual"],

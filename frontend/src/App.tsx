@@ -2,6 +2,7 @@ import { BrowserRouter, Route, Routes } from "react-router-dom"
 import Header from "./components/Header"
 import StepNav from "./components/StepNav"
 import AboutScreen from "./screens/AboutScreen"
+import CompareScreen from "./screens/CompareScreen"
 import FamilyScreen from "./screens/FamilyScreen"
 import PreferencesScreen from "./screens/PreferencesScreen"
 import ResultsScreen from "./screens/ResultsScreen"
@@ -21,6 +22,7 @@ export default function App() {
             <Route path="/family" element={<FamilyScreen />} />
             <Route path="/preferences" element={<PreferencesScreen />} />
             <Route path="/results" element={<ResultsScreen />} />
+            <Route path="/compare" element={<CompareScreen />} />
             <Route path="/about" element={<AboutScreen />} />
           </Routes>
         </div>

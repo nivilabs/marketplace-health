@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from "react"
-import { Link, useNavigate } from "react-router-dom"
-import { clearHousehold } from "../lib/household"
+import { Link } from "react-router-dom"
 
 // The dropdown shape is here so more items (language switch, etc.) can be
 // added later without restructuring. Lives inside Header.tsx, grouped with
-// ThemeToggle.
+// ThemeToggle. "Clear my data" lives as its own standalone button next to
+// this menu, not inside it — it's a privacy-critical action the design.md
+// hard rules call out, so it shouldn't be hidden a tap deep.
 export default function HamburgerMenu() {
   const [open, setOpen] = useState(false)
   const containerRef = useRef<HTMLDivElement>(null)
-  const navigate = useNavigate()
 
   useEffect(() => {
     function onClickOutside(e: MouseEvent) {
@@ -19,18 +19,6 @@ export default function HamburgerMenu() {
     document.addEventListener("mousedown", onClickOutside)
     return () => document.removeEventListener("mousedown", onClickOutside)
   }, [])
-
-  function handleClearData() {
-    setOpen(false)
-    if (!window.confirm("Clear everything you've entered on this device? This can't be undone.")) {
-      return
-    }
-    clearHousehold()
-    navigate("/")
-    // Full reload so every screen's in-memory state (not just storage)
-    // resets cleanly, rather than trying to sync it across components.
-    window.location.reload()
-  }
 
   return (
     <div ref={containerRef} className="relative">
@@ -60,13 +48,6 @@ export default function HamburgerMenu() {
           >
             About
           </Link>
-          <button
-            role="menuitem"
-            onClick={handleClearData}
-            className="block w-full px-4 py-2 text-left text-sm text-ink hover:bg-accent-soft"
-          >
-            Clear my data
-          </button>
         </div>
       )}
     </div>

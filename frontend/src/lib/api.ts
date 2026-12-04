@@ -193,6 +193,7 @@ export interface RecommendRequest {
   oop_max_strict?: boolean
   care_level?: string
   metal_levels?: string[]
+  csr_level?: string | null
   weights?: { cost: number; sliderFit: number; niceToHave: number; quality: number }
   doctors?: CodedPick[]
   medicines?: CodedPick[]

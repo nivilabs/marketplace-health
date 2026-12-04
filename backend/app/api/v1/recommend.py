@@ -44,6 +44,9 @@ class RecommendRequest(BaseModel):
     oop_max_strict: bool = False
     care_level: str = "medium"
     metal_levels: list[str] | None = None
+    # CSR level from the user's eligibility notice: "73"/"87"/"94" (AV-level
+    # Silver variants) or "limited"/"zero" (AI/AN). None = standard Silver.
+    csr_level: str | None = None
     weights: WeightsIn | None = None
     doctors: list[CodedPick] = []
     medicines: list[CodedPick] = []
@@ -241,6 +244,7 @@ async def recommend(req: RecommendRequest) -> RecommendResponse:
         care_level=req.care_level,
         metal_levels=req.metal_levels,
         weights=Weights(cost=w.cost, sliderFit=w.sliderFit, niceToHave=w.niceToHave, quality=w.quality),
+        csr_level=req.csr_level,
     )
     members = [Member(age=m.age, tobacco=m.tobacco) for m in req.members]
 

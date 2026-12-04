@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router-dom"
 import HelpTip from "../components/HelpTip"
 import { loadHousehold, saveHousehold } from "../lib/household"
 
-type Csr = "yes" | "no" | "unsure"
+type Csr = "73" | "87" | "94" | "none" | "unsure"
 
 export default function TaxCreditScreen() {
   const navigate = useNavigate()
@@ -12,7 +12,9 @@ export default function TaxCreditScreen() {
   const [monthlyCredit, setMonthlyCredit] = useState(
     stored.monthlyTaxCredit !== undefined ? String(stored.monthlyTaxCredit) : "",
   )
-  const [csr, setCsr] = useState<Csr | null>(stored.csr ?? null)
+  const [csr, setCsr] = useState<Csr | null>(
+    stored.csrLevel && stored.csrLevel !== "limited" && stored.csrLevel !== "zero" ? stored.csrLevel : null,
+  )
   const [useLess, setUseLess] = useState(stored.useLessThanFull ?? false)
   const [creditToUse, setCreditToUse] = useState(
     stored.creditToUse !== undefined ? String(stored.creditToUse) : "",
@@ -20,8 +22,10 @@ export default function TaxCreditScreen() {
   const [error, setError] = useState<string | null>(null)
 
   const csrOptions: { id: Csr; label: string }[] = [
-    { id: "yes", label: "Yes" },
-    { id: "no", label: "No" },
+    { id: "94", label: "94% (most savings)" },
+    { id: "87", label: "87%" },
+    { id: "73", label: "73%" },
+    { id: "none", label: "No extra savings" },
     { id: "unsure", label: "Not sure" },
   ]
 
@@ -33,7 +37,7 @@ export default function TaxCreditScreen() {
     }
 
     if (!csr) {
-      setError("Let us know whether your notice shows extra savings on Silver plans.")
+      setError("Let us know what level of extra savings your notice shows, or pick \"Not sure.\"")
       return
     }
 
@@ -49,7 +53,7 @@ export default function TaxCreditScreen() {
     setError(null)
     saveHousehold({
       monthlyTaxCredit: credit,
-      csr,
+      csrLevel: csr,
       useLessThanFull: useLess,
       creditToUse: useLess ? toUse : undefined,
     })
@@ -110,10 +114,24 @@ export default function TaxCreditScreen() {
       </div>
 
       <fieldset className="grid gap-2">
-        <legend className="text-sm font-medium text-ink">
-          Does your notice show extra savings on Silver plans?
-        </legend>
-        <div className="flex gap-2">
+        <div className="flex items-center gap-1.5">
+          <legend className="text-sm font-medium text-ink">
+            Does your notice show extra savings on Silver plans?
+          </legend>
+          <HelpTip label="Where to find this on your eligibility notice">
+            <p className="text-ink-muted">
+              Under <span className="font-medium text-ink">"Results,"</span> look for wording like:
+            </p>
+            <p className="mt-2 font-medium text-ink">
+              "You can enroll in a Silver plan with extra savings — your plan's actuarial value is 87%."
+            </p>
+            <p className="mt-2 text-ink-muted">
+              Pick the percentage shown. This only changes what you pay on Silver plans — it doesn't
+              affect Bronze, Gold, or Platinum.
+            </p>
+          </HelpTip>
+        </div>
+        <div className="flex flex-wrap gap-2">
           {csrOptions.map((o) => (
             <label
               key={o.id}

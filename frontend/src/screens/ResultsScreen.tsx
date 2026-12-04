@@ -81,6 +81,9 @@ function buildRequest(): { body: RecommendRequest | null; problem: string | null
       oop_max_strict: prefs?.oopMaxStrict,
       care_level: prefs?.careLevel,
       metal_levels: prefs?.metalLevels,
+      // Only an actual AV-level/AI-AN value triggers the CSR swap; "none" and
+      // "unsure" both mean "use the standard Silver numbers."
+      csr_level: h.csrLevel && !["none", "unsure"].includes(h.csrLevel) ? h.csrLevel : null,
       weights: prefs?.weights,
       doctors: pick("doctors"),
       medicines: pick("medicines"),

@@ -53,6 +53,12 @@ class Prefs:
     care_level: str = "medium"  # low | medium | high — drives expected-OOP
     metal_levels: list[str] | None = None  # None/empty = all metals
     weights: Weights = field(default_factory=Weights)
+    # Cost-sharing-reduction level from the user's eligibility notice — CMS
+    # determines this from income, which we don't collect (CLAUDE.md: no
+    # income), so the user reads it off their notice the same way they do the
+    # tax credit amount. One of "73", "87", "94" (AV-level Silver variants) or
+    # "limited"/"zero" (AI/AN variants). None = standard Silver cost-sharing.
+    csr_level: str | None = None
 
 
 @dataclass
@@ -121,6 +127,34 @@ def _candidate_plans(conn: sqlite3.Connection) -> list[sqlite3.Row]:
     ).fetchall()
 
 
+# User-facing CSR level -> exact CMS CSRVariationType string. Premiums don't
+# change by CSR level (same scid, same Rate PUF row) — only cost-sharing
+# (deductible/MOOP/copays) does, via a separate plan-variant row.
+_CSR_VARIANT_NAMES = {
+    "73": "73% AV Level Silver Plan",
+    "87": "87% AV Level Silver Plan",
+    "94": "94% AV Level Silver Plan",
+    "limited": "Limited Cost Sharing Plan Variation",
+    "zero": "Zero Cost Sharing Plan Variation",
+}
+
+
+def _csr_cost_sharing(conn: sqlite3.Connection, csr_level: str | None) -> dict[str, sqlite3.Row]:
+    """{standard_component_id: CSR-variant row} for every Silver plan, or {}
+    if no CSR level applies. Standard-variant plans (name, premium, formulary)
+    stay the source of truth for everything except deductible/MOOP."""
+    variant_name = _CSR_VARIANT_NAMES.get(csr_level or "")
+    if not variant_name:
+        return {}
+    rows = conn.execute(
+        "SELECT standard_component_id, deductible_individual, deductible_family, "
+        "moop_individual, moop_family FROM plans "
+        "WHERE metal_level = 'Silver' AND csr_variation_type = ?",
+        (variant_name,),
+    ).fetchall()
+    return {r["standard_component_id"]: r for r in rows}
+
+
 def rank(
     conn: sqlite3.Connection,
     rating_area: str,
@@ -134,6 +168,7 @@ def rank(
     household = len(members) > 1
     billed = CARE_BILLED.get(prefs.care_level, CARE_BILLED["medium"])
     metals = set(prefs.metal_levels) if prefs.metal_levels else None
+    csr_cost_sharing = _csr_cost_sharing(conn, prefs.csr_level)
 
     priced: list[ScoredPlan] = []
     removed = 0
@@ -145,8 +180,13 @@ def rank(
         if gross is None:
             continue  # plan not offered in this area — not "removed", just absent
 
-        ded = p["deductible_individual"]
-        moop = p["moop_individual"]
+        # CSR swaps in the reduced-cost-sharing variant's deductible/MOOP for
+        # Silver plans — the user's actual numbers, not the standard variant's.
+        csr_row = csr_cost_sharing.get(p["standard_component_id"]) if p["metal_level"] == "Silver" else None
+        ded = csr_row["deductible_individual"] if csr_row else p["deductible_individual"]
+        moop = csr_row["moop_individual"] if csr_row else p["moop_individual"]
+        ded_family = csr_row["deductible_family"] if csr_row else p["deductible_family"]
+        moop_family = csr_row["moop_family"] if csr_row else p["moop_family"]
         # Strict sliders are hard filters.
         if prefs.deductible_strict and prefs.deductible_target is not None and ded is not None and ded > prefs.deductible_target:
             removed += 1
@@ -158,8 +198,8 @@ def rank(
         net = net_premium(gross, monthly_aptc)
         # Expected yearly cost = premium + what you'd actually spend on care. Use
         # family deductible/OOP cap for multi-member households when available.
-        oop_ded = (p["deductible_family"] if household and p["deductible_family"] is not None else ded)
-        oop_cap = (p["moop_family"] if household and p["moop_family"] is not None else moop)
+        oop_ded = (ded_family if household and ded_family is not None else ded)
+        oop_cap = (moop_family if household and moop_family is not None else moop)
         est_oop = expected_oop(oop_ded, oop_cap, p["metal_level"], billed)
         priced.append(
             ScoredPlan(
@@ -175,7 +215,7 @@ def rank(
                 yearly_cost=round(net * 12 + est_oop, 2),
                 deductible=ded,
                 moop=moop,
-                moop_family=p["moop_family"],
+                moop_family=moop_family,
                 hsa_eligible=p["hsa_eligible"],
                 # Comes straight from our PUF DB (no CMS call needed). The CMS
                 # best-effort fetch in the recommend endpoint can still fill the

@@ -88,9 +88,14 @@ def compare(req: CompareRequest) -> CompareResponse:
         plans: list[PlanCompare] = []
         for pid in ids:
             scid = _scid(pid)
+            # Standard variant only (not ORDER-BY-absent any-row) — a scid has up
+            # to 7 CSR-variant rows with different deductible/MOOP; without this
+            # filter the query could nondeterministically return a CSR row's
+            # numbers for a household that isn't CSR-eligible.
             prow = conn.execute(
                 "SELECT plan_marketing_name, issuer_name, metal_level, plan_type, deductible_individual, "
-                "moop_individual, moop_family FROM plans WHERE standard_component_id = ? LIMIT 1",
+                "moop_individual, moop_family FROM plans "
+                "WHERE standard_component_id = ? AND csr_variation_type LIKE '%Standard%' LIMIT 1",
                 (scid,),
             ).fetchone()
             if prow is None:

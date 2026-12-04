@@ -39,7 +39,9 @@ export interface Preferences {
 export interface Household {
   zip?: string
   monthlyTaxCredit?: number
-  csr?: "yes" | "no" | "unsure"
+  // "73"/"87"/"94" (AV-level Silver variants), "limited"/"zero" (AI/AN),
+  // "none" (not eligible), or "unsure" (don't apply any CSR adjustment).
+  csrLevel?: "73" | "87" | "94" | "limited" | "zero" | "none" | "unsure"
   useLessThanFull?: boolean
   creditToUse?: number
   people?: Person[]

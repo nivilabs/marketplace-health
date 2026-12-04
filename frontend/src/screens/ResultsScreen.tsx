@@ -16,27 +16,29 @@ const money = (n: number) => `$${Math.round(n).toLocaleString()}`
 
 const COVERED = new Set(["Covered", "GenericCovered"])
 
-// Compact per-plan coverage summary for a table cell. Shows ✓ covered,
-// ✗ not-covered, ? unknown (CMS data gap) — omitting zero parts, e.g.
-// "✓2", "✓1 ?2", "✗1 ✓1".
+// Compact per-plan coverage summary for a table cell: a "kept/total" fraction
+// (never a symbol glued to a digit — "✓2" reads as "√2" at a glance) plus a
+// small muted note below for anything not covered or unknown.
 function covSummary(
   picks: CodedPick[],
   coverage: Record<string, string>,
-): { text: string; cls: string } {
-  if (picks.length === 0) return { text: "—", cls: "text-ink-muted" }
+): { text: string; note: string | null; cls: string } {
+  if (picks.length === 0) return { text: "—", note: null, cls: "text-ink-muted" }
+  const total = picks.length
   const kept = picks.filter((p) => COVERED.has(coverage[p.code] ?? "")).length
   const dropped = picks.filter((p) => (coverage[p.code] ?? "") === "NotCovered").length
-  const unknown = picks.length - kept - dropped
-  const parts: string[] = []
-  if (kept) parts.push(`✓${kept}`)
-  if (dropped) parts.push(`✗${dropped}`)
-  if (unknown) parts.push(`?${unknown}`)
+  const unknown = total - kept - dropped
+  const notes: string[] = []
+  if (dropped) notes.push(`${dropped} not covered`)
+  if (unknown) notes.push(`${unknown} unknown`)
   const cls = dropped
     ? "text-red-700 dark:text-red-300"
-    : kept
+    : kept === total
       ? "text-emerald-700 dark:text-emerald-300"
-      : "text-ink-muted"
-  return { text: parts.join(" "), cls }
+      : kept > 0
+        ? "text-amber-700 dark:text-amber-300"
+        : "text-ink-muted"
+  return { text: `${kept}/${total}`, note: notes.join(", ") || null, cls }
 }
 
 // One coverage status -> short label + tone class.
@@ -439,12 +441,22 @@ function Top10({
                   {hasDoctors &&
                     (() => {
                       const c = covSummary(doctors, p.doctor_coverage)
-                      return <td className={`px-3 py-2 text-center font-medium tabular-nums ${c.cls}`}>{c.text}</td>
+                      return (
+                        <td className="px-3 py-2 text-center">
+                          <div className={`font-medium tabular-nums ${c.cls}`}>{c.text}</div>
+                          {c.note && <div className="text-xs text-ink-muted/70">{c.note}</div>}
+                        </td>
+                      )
                     })()}
                   {hasMeds &&
                     (() => {
                       const c = covSummary(medicines, p.drug_coverage)
-                      return <td className={`px-3 py-2 text-center font-medium tabular-nums ${c.cls}`}>{c.text}</td>
+                      return (
+                        <td className="px-3 py-2 text-center">
+                          <div className={`font-medium tabular-nums ${c.cls}`}>{c.text}</div>
+                          {c.note && <div className="text-xs text-ink-muted/70">{c.note}</div>}
+                        </td>
+                      )
                     })()}
                   <td className="px-3 py-2 text-right text-ink-muted tabular-nums">{p.score}</td>
                 </tr>

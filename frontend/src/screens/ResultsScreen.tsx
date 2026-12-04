@@ -272,11 +272,15 @@ function Top10({
 }) {
   const [selected, setSelected] = useState<string[]>([])
   const [showAll, setShowAll] = useState(false)
-  const base = showAll ? allPlans : top10
   const hasDoctors = doctors.length > 0
   const hasMeds = medicines.length > 0
 
   const [sortMode, setSortMode] = useState<SortMode>("premium")
+  // Coverage-aware sorts need the full plan list — restricting to the Top 10
+  // (which is cost-ranked, not coverage-ranked) can hide every plan that
+  // actually keeps all your doctors.
+  const needsAllPlans = sortMode === "premium_doctors" || sortMode === "providers"
+  const base = showAll || needsAllPlans ? allPlans : top10
   const num = (v: number | null) => (v === null ? Number.POSITIVE_INFINITY : v)
   const coveredCount = (picks: CodedPick[], coverage: Record<string, string>) =>
     picks.filter((d) => COVERED.has(coverage[d.code] ?? "")).length
@@ -332,7 +336,7 @@ function Top10({
     <section>
       <div className="mb-2 flex items-center justify-between gap-3">
         <h2 className="font-display text-xl font-semibold text-ink">
-          {showAll ? `All ${allPlans.length} plans` : "Top 10"}
+          {showAll || needsAllPlans ? `All ${allPlans.length} plans` : "Top 10"}
         </h2>
         <span className="text-xs text-ink-muted">Tick up to {MAX_COMPARE} plans to compare benefits</span>
       </div>
@@ -464,7 +468,7 @@ function Top10({
             Clear
           </button>
         )}
-        {allPlans.length > top10.length && (
+        {allPlans.length > top10.length && !needsAllPlans && (
           <button
             onClick={() => setShowAll((s) => !s)}
             className="ml-auto text-sm text-accent hover:underline"

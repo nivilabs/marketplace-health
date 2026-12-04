@@ -12,6 +12,8 @@ count for that state, so a typo or missing county fails loudly at startup
 rather than silently mispricing a ZIP.
 """
 
+import re
+
 # area number -> counties (as named by CMS, without the " County" suffix)
 _TX_AREA_COUNTIES: dict[int, list[str]] = {
     1: ["Brown", "Callahan", "Coleman", "Comanche", "Eastland", "Fisher", "Haskell", "Jones",
@@ -345,10 +347,87 @@ _AR_AREA_COUNTIES: dict[int, list[str]] = {
     7: ["Crawford", "Scott", "Polk", "Franklin", "Sebastian", "Johnson", "Logan"],
 }
 
+# Indiana: 17 rating areas. Source: CMS CCIIO "Indiana Geographic Rating
+# Areas" (in-gra). Confirmed federal-platform live.
+_IN_AREA_COUNTIES: dict[int, list[str]] = {
+    1: ["Lake", "LaPorte", "Porter"],
+    2: ["Elkhart", "Kosciusko", "Marshall", "St. Joseph", "Starke"],
+    3: ["Adams", "DeKalb", "Huntington", "LaGrange", "Noble", "Steuben", "Wabash", "Wells",
+        "Whitley"],
+    4: ["Allen"],
+    5: ["Benton", "Jasper", "Newton", "Warren", "White"],
+    6: ["Cass", "Fulton", "Howard", "Miami", "Pulaski"],
+    7: ["Carroll", "Clinton", "Fountain", "Montgomery", "Putnam", "Tippecanoe", "Tipton"],
+    8: ["Blackford", "Delaware", "Grant", "Jay", "Randolph"],
+    9: ["Clay", "Parke", "Sullivan", "Vermillion", "Vigo"],
+    10: ["Boone", "Hendricks", "Hamilton", "Marion", "Morgan", "Shelby"],
+    11: ["Fayette", "Hancock", "Henry", "Madison", "Union", "Wayne"],
+    12: ["Bartholomew", "Decatur", "Jackson", "Jennings", "Rush"],
+    13: ["Brown", "Johnson", "Lawrence", "Monroe", "Owen"],
+    14: ["Dearborn", "Franklin", "Ohio", "Ripley", "Switzerland"],
+    15: ["Daviess", "Dubois", "Greene", "Knox", "Martin", "Orange", "Perry", "Pike", "Spencer"],
+    16: ["Clark", "Crawford", "Floyd", "Harrison", "Jefferson", "Scott", "Washington"],
+    17: ["Gibson", "Posey", "Vanderburgh", "Warrick"],
+}
+
+# Iowa: 7 rating areas. Source: CMS CCIIO "Iowa Geographic Rating Areas"
+# (ia-gra). Confirmed federal-platform live.
+_IA_AREA_COUNTIES: dict[int, list[str]] = {
+    1: ["Boone", "Calhoun", "Carroll", "Greene", "Grundy", "Hamilton", "Hardin", "Marshall",
+        "Poweshiek", "Story", "Tama", "Webster"],
+    2: ["Dallas", "Jasper", "Madison", "Marion", "Polk", "Warren"],
+    3: ["Buena Vista", "Cherokee", "Clay", "Crawford", "Dickinson", "Ida", "Lyon", "Monona",
+        "O'Brien", "Osceola", "Palo Alto", "Plymouth", "Pocahontas", "Sac", "Sioux", "Woodbury"],
+    4: ["Adair", "Adams", "Audubon", "Cass", "Clarke", "Decatur", "Fremont", "Guthrie", "Harrison",
+        "Mills", "Montgomery", "Page", "Pottawattamie", "Ringgold", "Shelby", "Taylor", "Union"],
+    5: ["Appanoose", "Davis", "Des Moines", "Henry", "Jefferson", "Keokuk", "Lee", "Louisa",
+        "Lucas", "Mahaska", "Monroe", "Muscatine", "Van Buren", "Wapello", "Washington", "Wayne"],
+    6: ["Benton", "Black Hawk", "Buchanan", "Cedar", "Clayton", "Clinton", "Delaware", "Dubuque",
+        "Iowa", "Jackson", "Johnson", "Jones", "Linn", "Scott"],
+    7: ["Allamakee", "Bremer", "Butler", "Cerro Gordo", "Chickasaw", "Emmet", "Fayette", "Floyd",
+        "Franklin", "Hancock", "Howard", "Humboldt", "Kossuth", "Mitchell", "Winnebago",
+        "Winneshiek", "Worth", "Wright"],
+}
+
+# Ohio: 17 rating areas. Source: CMS CCIIO "Ohio Geographic Rating Areas"
+# (oh-gra). Confirmed federal-platform live. ("Gallia" confirmed via live
+# CMS /counties/by/zip — the CCIIO extraction misspelled it "Galia".)
+_OH_AREA_COUNTIES: dict[int, list[str]] = {
+    1: ["Williams", "Fulton", "Lucas", "Defiance", "Henry", "Wood"],
+    2: ["Paulding", "Putnam", "Hancock", "Van Wert", "Allen", "Hardin", "Mercer", "Auglaize"],
+    3: ["Darke", "Shelby", "Miami", "Champaign", "Clark", "Preble", "Montgomery", "Greene"],
+    4: ["Butler", "Warren", "Hamilton"],
+    5: ["Clinton", "Highland", "Clermont", "Brown", "Adams"],
+    6: ["Ottawa", "Sandusky", "Erie", "Seneca", "Huron", "Wyandot"],
+    7: ["Crawford", "Richland"],
+    8: ["Marion", "Morrow"],
+    9: ["Logan", "Union", "Delaware", "Knox", "Licking", "Franklin", "Madison", "Fairfield",
+        "Pickaway", "Fayette"],
+    10: ["Ross", "Vinton", "Pike", "Jackson", "Scioto", "Lawrence", "Gallia"],
+    11: ["Lorain", "Cuyahoga", "Lake", "Geauga", "Ashtabula"],
+    12: ["Ashland", "Medina", "Summit", "Portage"],
+    13: ["Trumbull", "Mahoning", "Columbiana"],
+    14: ["Wayne", "Holmes"],
+    15: ["Stark", "Carroll"],
+    16: ["Coshocton", "Tuscarawas", "Harrison", "Jefferson", "Muskingum", "Guernsey", "Belmont",
+         "Perry", "Morgan", "Noble", "Monroe"],
+    17: ["Hocking", "Athens", "Washington", "Meigs"],
+}
+
 
 def _normalize(county_name: str) -> str:
-    """Normalize a CMS county name ('Travis County') to a lookup key ('travis')."""
-    name = county_name.strip().lower()
+    """Normalize a CMS county name ('Travis County') to a lookup key ('travis').
+
+    CMS is inconsistent about "Saint"/"St."/"St" across states and even
+    within one state's own /counties/by/zip responses (confirmed live: FL
+    returns "Saint Johns", IN returns "St Joseph" with no period) — found
+    when FL's crosswalk (hand-entered as "St. Johns"/"St. Lucie") silently
+    failed to match, leaving those two counties unpriceable in prod with no
+    error. Collapsing all three spellings to "st " here, instead of trying
+    to match CMS's spelling per state, makes that whole bug class
+    impossible rather than something to catch one county at a time."""
+    name = county_name.strip().lower().replace(".", "")
+    name = re.sub(r"\bsaint\b", "st", name)
     if name.endswith(" county"):
         name = name[: -len(" county")]
     return " ".join(name.split())
@@ -385,6 +464,9 @@ _STATE_COUNTY_TO_AREA: dict[str, dict[str, int]] = {
     "NE": _build_crosswalk(_NE_AREA_COUNTIES, 93, "NE"),
     "MO": _build_crosswalk(_MO_AREA_COUNTIES, 115, "MO"),
     "AR": _build_crosswalk(_AR_AREA_COUNTIES, 75, "AR"),
+    "IN": _build_crosswalk(_IN_AREA_COUNTIES, 92, "IN"),
+    "IA": _build_crosswalk(_IA_AREA_COUNTIES, 99, "IA"),
+    "OH": _build_crosswalk(_OH_AREA_COUNTIES, 88, "OH"),
 }
 
 

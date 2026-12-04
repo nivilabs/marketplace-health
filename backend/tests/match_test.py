@@ -237,6 +237,36 @@ STATE_HOUSEHOLDS: dict[str, list[dict]] = {
         {"label": "Fort Smith 4-kid family", "zip": "72901",
          "members": [Member(45), Member(43), Member(16), Member(14), Member(10), Member(6)]},
     ],
+    # IN rating-area gate: 17 areas (in-gra). Confirmed federal-platform live.
+    "IN": [
+        {"label": "Indianapolis single 40", "zip": "46201", "members": [Member(40)]},
+        {"label": "Fort Wayne couple 55+52", "zip": "46802", "members": [Member(55), Member(52)]},
+        {"label": "South Bend family 42/40/10/8", "zip": "46601",
+         "members": [Member(42), Member(40), Member(10), Member(8)]},
+        {"label": "Indianapolis single 30 tobacco", "zip": "46201", "members": [Member(30, tobacco=True)]},
+        {"label": "Fort Wayne 4-kid family", "zip": "46802",
+         "members": [Member(45), Member(43), Member(16), Member(14), Member(10), Member(6)]},
+    ],
+    # IA rating-area gate: 7 areas (ia-gra). Confirmed federal-platform live.
+    "IA": [
+        {"label": "Des Moines single 40", "zip": "50301", "members": [Member(40)]},
+        {"label": "Cedar Rapids couple 55+52", "zip": "52401", "members": [Member(55), Member(52)]},
+        {"label": "Council Bluffs family 42/40/10/8", "zip": "51501",
+         "members": [Member(42), Member(40), Member(10), Member(8)]},
+        {"label": "Fort Dodge single 30 tobacco", "zip": "50501", "members": [Member(30, tobacco=True)]},
+        {"label": "Dubuque 4-kid family", "zip": "52001",
+         "members": [Member(45), Member(43), Member(16), Member(14), Member(10), Member(6)]},
+    ],
+    # OH rating-area gate: 17 areas (oh-gra). Confirmed federal-platform live.
+    "OH": [
+        {"label": "Columbus single 40", "zip": "43201", "members": [Member(40)]},
+        {"label": "Cleveland couple 55+52", "zip": "44101", "members": [Member(55), Member(52)]},
+        {"label": "Cincinnati family 42/40/10/8", "zip": "45202",
+         "members": [Member(42), Member(40), Member(10), Member(8)]},
+        {"label": "Toledo single 30 tobacco", "zip": "43606", "members": [Member(30, tobacco=True)]},
+        {"label": "Columbus 4-kid family", "zip": "43201",
+         "members": [Member(45), Member(43), Member(16), Member(14), Member(10), Member(6)]},
+    ],
 }
 
 # Every state we've told app/data/zip_lookup.py STATE_MARKETPLACES runs its
@@ -248,7 +278,7 @@ STATE_HOUSEHOLDS: dict[str, list[dict]] = {
 # crosswalk coverage, not population significance).
 SBM_SAMPLE_ZIP: dict[str, str] = {
     "CA": "90012", "CO": "80202", "CT": "06103", "DC": "20001", "GA": "30303",
-    "ID": "83702", "KY": "40202", "ME": "04101", "MD": "21201", "MA": "02108",
+    "ID": "83702", "IL": "60601", "KY": "40202", "ME": "04101", "MD": "21201", "MA": "02108",
     "MN": "55401", "NV": "89101", "NJ": "07102", "NM": "87102", "NY": "10001",
     "PA": "19102", "RI": "02903", "VT": "05401", "VA": "23219", "WA": "98101",
 }

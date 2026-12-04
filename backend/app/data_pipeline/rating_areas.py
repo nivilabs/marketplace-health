@@ -1,15 +1,15 @@
-"""Texas county -> geographic rating area.
+"""Per-state county -> geographic rating area.
 
 Premiums in the Rate PUF are per rating area, so a household's ZIP must
 resolve to a rating area: ZIP -> county (CMS /counties/by/zip) -> rating
-area (here). Texas defines its 27 rating areas by county.
+area (here). Each state files its own rating-area geography with CMS, by
+county, 3-digit ZIP, or MSA — county so far for every state we've added.
 
-Source: CMS CCIIO "Texas Geographic Rating Areas"
-(cms.gov/CCIIO/Programs-and-Initiatives/Health-Insurance-Market-Reforms/tx-gra).
-All 254 Texas counties are covered exactly once (asserted at import).
-
-Nationwide later: other states define rating areas by county, 3-digit ZIP,
-or MSA — this module generalizes to a per-state crosswalk then.
+Sources: CMS CCIIO "<State> Geographic Rating Areas" pages
+(cms.gov/CCIIO/Programs-and-Initiatives/Health-Insurance-Market-Reforms/<xx>-gra).
+Each state's county count is asserted at import against the US Census county
+count for that state, so a typo or missing county fails loudly at startup
+rather than silently mispricing a ZIP.
 """
 
 # area number -> counties (as named by CMS, without the " County" suffix)
@@ -58,6 +58,26 @@ _TX_AREA_COUNTIES: dict[int, list[str]] = {
     27: ["Chambers", "Liberty", "Montgomery", "Walker"],
 }
 
+# Florida: one rating area per county, numbered alphabetically (so, unlike
+# Texas's irregular grouping, area number is just the county's alphabetical
+# rank). Source: CMS CCIIO "Florida Geographic Rating Areas" (fl-gra).
+_FL_AREA_COUNTIES: dict[int, list[str]] = {
+    1: ["Alachua"], 2: ["Baker"], 3: ["Bay"], 4: ["Bradford"], 5: ["Brevard"],
+    6: ["Broward"], 7: ["Calhoun"], 8: ["Charlotte"], 9: ["Citrus"], 10: ["Clay"],
+    11: ["Collier"], 12: ["Columbia"], 13: ["Desoto"], 14: ["Dixie"], 15: ["Duval"],
+    16: ["Escambia"], 17: ["Flagler"], 18: ["Franklin"], 19: ["Gadsden"], 20: ["Gilchrist"],
+    21: ["Glades"], 22: ["Gulf"], 23: ["Hamilton"], 24: ["Hardee"], 25: ["Hendry"],
+    26: ["Hernando"], 27: ["Highlands"], 28: ["Hillsborough"], 29: ["Holmes"], 30: ["Indian River"],
+    31: ["Jackson"], 32: ["Jefferson"], 33: ["Lafayette"], 34: ["Lake"], 35: ["Lee"],
+    36: ["Leon"], 37: ["Levy"], 38: ["Liberty"], 39: ["Madison"], 40: ["Manatee"],
+    41: ["Marion"], 42: ["Martin"], 43: ["Miami-Dade"], 44: ["Monroe"], 45: ["Nassau"],
+    46: ["Okaloosa"], 47: ["Okeechobee"], 48: ["Orange"], 49: ["Osceola"], 50: ["Palm Beach"],
+    51: ["Pasco"], 52: ["Pinellas"], 53: ["Polk"], 54: ["Putnam"], 55: ["Santa Rosa"],
+    56: ["Sarasota"], 57: ["Seminole"], 58: ["St. Johns"], 59: ["St. Lucie"], 60: ["Sumter"],
+    61: ["Suwannee"], 62: ["Taylor"], 63: ["Union"], 64: ["Volusia"], 65: ["Wakulla"],
+    66: ["Walton"], 67: ["Washington"],
+}
+
 
 def _normalize(county_name: str) -> str:
     """Normalize a CMS county name ('Travis County') to a lookup key ('travis')."""
@@ -67,20 +87,29 @@ def _normalize(county_name: str) -> str:
     return " ".join(name.split())
 
 
-# normalized county name -> rating area number
-TX_COUNTY_TO_AREA: dict[str, int] = {}
-for _area, _counties in _TX_AREA_COUNTIES.items():
-    for _c in _counties:
-        TX_COUNTY_TO_AREA[_normalize(_c)] = _area
+def _build_crosswalk(area_counties: dict[int, list[str]], expected_count: int, state: str) -> dict[str, int]:
+    crosswalk: dict[str, int] = {}
+    for area, counties in area_counties.items():
+        for c in counties:
+            crosswalk[_normalize(c)] = area
+    assert len(crosswalk) == expected_count, (
+        f"expected {expected_count} {state} counties, got {len(crosswalk)}"
+    )
+    return crosswalk
 
-# Integrity check: Texas has 254 counties, each in exactly one area.
-assert len(TX_COUNTY_TO_AREA) == 254, f"expected 254 TX counties, got {len(TX_COUNTY_TO_AREA)}"
+
+# state -> {normalized county name -> rating area number}
+_STATE_COUNTY_TO_AREA: dict[str, dict[str, int]] = {
+    "TX": _build_crosswalk(_TX_AREA_COUNTIES, 254, "TX"),
+    "FL": _build_crosswalk(_FL_AREA_COUNTIES, 67, "FL"),
+}
 
 
 def rating_area_for_county(state: str, county_name: str) -> str | None:
     """Return the Rate-PUF rating-area label (e.g. 'Rating Area 10') for a
-    county, or None if unknown. TX only for now."""
-    if state != "TX":
+    county, or None if the state isn't loaded yet."""
+    crosswalk = _STATE_COUNTY_TO_AREA.get(state)
+    if crosswalk is None:
         return None
-    area = TX_COUNTY_TO_AREA.get(_normalize(county_name))
+    area = crosswalk.get(_normalize(county_name))
     return f"Rating Area {area}" if area else None

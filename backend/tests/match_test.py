@@ -6,11 +6,16 @@ script, for each test household, asks CMS for those figures and compares them
 against what OUR engine computes from the local PUF SQLite — the design doc's
 "definition of done" gate (docs/design.md).
 
-Households are made-up (CLAUDE.md: no real/personal test data). TX + FL.
+Households are made-up (CLAUDE.md: no real/personal test data). Each is
+tagged with its state so a new state's gate can be run in isolation; add a
+state's households to STATE_HOUSEHOLDS below when widening coverage (see
+automation/run_match_test.py for the one-command wrapper that builds the DB
+and runs this against a chosen set of states).
 
-Run:
+Run directly:
   PLAN_DB_PATH=/path/to/planfinder.sqlite \
   CMS_API_KEY=... \
+  MATCH_TEST_STATES=TX,FL \
   python -m tests.match_test            # (from backend/)
 """
 
@@ -29,25 +34,44 @@ CMS_BASE = "https://marketplace.api.healthcare.gov/api/v1"
 PLAN_YEAR = int(os.environ.get("PLAN_YEAR", "2027"))
 TOLERANCE = 1.0  # dollars; floating-point / rounding slack
 
-# Made-up TX households spanning the rules that matter: single, couple, family,
-# tobacco, and a 4-child family (exercises the 3-oldest-children-under-21 cap).
-HOUSEHOLDS = [
-    {"label": "Austin single 40", "zip": "78701", "members": [Member(40)]},
-    {"label": "Dallas couple 55+52", "zip": "75201", "members": [Member(55), Member(52)]},
-    {"label": "Houston family 42/40/10/8", "zip": "77002",
-     "members": [Member(42), Member(40), Member(10), Member(8)]},
-    {"label": "El Paso single 30 tobacco", "zip": "79901", "members": [Member(30, tobacco=True)]},
-    {"label": "San Antonio 4-kid family", "zip": "78205",
-     "members": [Member(45), Member(43), Member(16), Member(14), Member(10), Member(6)]},
+# Made-up households per state, each spanning the rules that matter: single,
+# couple, family, tobacco, and a 4-child family (exercises the 3-oldest-
+# children-under-21 cap). Add a new state's list here when it's ready to be
+# gated — automation/run_match_test.py picks these up automatically.
+STATE_HOUSEHOLDS: dict[str, list[dict]] = {
+    "TX": [
+        {"label": "Austin single 40", "zip": "78701", "members": [Member(40)]},
+        {"label": "Dallas couple 55+52", "zip": "75201", "members": [Member(55), Member(52)]},
+        {"label": "Houston family 42/40/10/8", "zip": "77002",
+         "members": [Member(42), Member(40), Member(10), Member(8)]},
+        {"label": "El Paso single 30 tobacco", "zip": "79901", "members": [Member(30, tobacco=True)]},
+        {"label": "San Antonio 4-kid family", "zip": "78205",
+         "members": [Member(45), Member(43), Member(16), Member(14), Member(10), Member(6)]},
+    ],
     # FL rating-area gate (6ced3dbc): same rule coverage as TX, different state.
-    {"label": "Miami single 40", "zip": "33101", "members": [Member(40)]},
-    {"label": "Orlando couple 55+52", "zip": "32801", "members": [Member(55), Member(52)]},
-    {"label": "Tampa family 42/40/10/8", "zip": "33602",
-     "members": [Member(42), Member(40), Member(10), Member(8)]},
-    {"label": "Tallahassee single 30 tobacco", "zip": "32301", "members": [Member(30, tobacco=True)]},
-    {"label": "Miami 4-kid family", "zip": "33101",
-     "members": [Member(45), Member(43), Member(16), Member(14), Member(10), Member(6)]},
-]
+    "FL": [
+        {"label": "Miami single 40", "zip": "33101", "members": [Member(40)]},
+        {"label": "Orlando couple 55+52", "zip": "32801", "members": [Member(55), Member(52)]},
+        {"label": "Tampa family 42/40/10/8", "zip": "33602",
+         "members": [Member(42), Member(40), Member(10), Member(8)]},
+        {"label": "Tallahassee single 30 tobacco", "zip": "32301", "members": [Member(30, tobacco=True)]},
+        {"label": "Miami 4-kid family", "zip": "33101",
+         "members": [Member(45), Member(43), Member(16), Member(14), Member(10), Member(6)]},
+    ],
+}
+
+
+def _households() -> list[dict]:
+    """All households, or only those for MATCH_TEST_STATES (comma-separated) if set."""
+    wanted = os.environ.get("MATCH_TEST_STATES")
+    states = [s.strip().upper() for s in wanted.split(",")] if wanted else list(STATE_HOUSEHOLDS)
+    unknown = [s for s in states if s not in STATE_HOUSEHOLDS]
+    if unknown:
+        sys.exit(f"No test households defined for: {', '.join(unknown)}")
+    out = []
+    for s in states:
+        out.extend(STATE_HOUSEHOLDS[s])
+    return out
 
 
 def _api_key() -> str:
@@ -129,7 +153,7 @@ def run() -> int:
     grand_total = grand_match = 0
     worst: list[tuple] = []
 
-    for hh in HOUSEHOLDS:
+    for hh in _households():
         county = cms_county(hh["zip"], key)
         area = rating_area_for_county(county["state"], county["name"])
         place = {"countyfips": county["fips"], "state": county["state"], "zipcode": hh["zip"]}

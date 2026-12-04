@@ -34,7 +34,7 @@ from app.data_pipeline import zip_county
 
 PUF_BASE = "https://download.cms.gov/marketplace-puf"
 DEFAULT_PLAN_YEAR = 2027
-DEFAULT_STATES = ["TX", "FL", "AZ", "WY", "DE", "NH"]
+DEFAULT_STATES = ["TX", "FL", "AZ", "WY", "DE", "NH", "AL", "MS", "SC", "UT"]
 
 # csv field-size: some PUF columns (URLs, descriptions) are long.
 csv.field_size_limit(10 * 1024 * 1024)
@@ -77,6 +77,21 @@ def _deductible(row: dict, scope: str) -> float | None:
     return tehb if tehb is not None else _money(row.get(f"MEHBDedInnTier1{scope}"))
 
 
+def _drug_deductible(row: dict, scope: str) -> float | None:
+    """Drug-specific deductible for `scope`, or None when it's the same as
+    _deductible() (medical+drug integrated into one combined figure, the
+    common case). Only meaningful when MedicalDrugDeductiblesIntegrated is
+    explicitly "No" — those plans track the drug deductible separately from
+    medical in DEHBDedInnTier1*, and it can be *higher* than the medical
+    figure _deductible() returns (seen live: a $0 medical / $3,000 drug
+    deductible SC plan — showing $0 to a household on maintenance
+    medications would be actively misleading, which matters since matching
+    specific medicines is this app's whole purpose)."""
+    if (row.get("MedicalDrugDeductiblesIntegrated") or "").strip().lower() != "no":
+        return None
+    return _money(row.get(f"DEHBDedInnTier1{scope}"))
+
+
 def _download(url: str) -> bytes:
     req = urllib.request.Request(url, headers={"User-Agent": "planfinder-data-loader"})
     with urllib.request.urlopen(req, timeout=120) as resp:
@@ -109,6 +124,8 @@ def _create_schema(conn: sqlite3.Connection) -> None:
             csr_variation_type TEXT,
             deductible_individual REAL,
             deductible_family REAL,
+            deductible_drug_individual REAL,  -- NULL unless split from medical (see _drug_deductible)
+            deductible_drug_family REAL,
             moop_individual REAL,
             moop_family REAL,
             hsa_eligible TEXT,
@@ -247,6 +264,8 @@ def _load_plans(conn: sqlite3.Connection, zip_bytes: bytes, states: set[str]) ->
                 r.get("CSRVariationType"),
                 _deductible(r, "Individual"),
                 _deductible(r, "FamilyPerGroup"),
+                _drug_deductible(r, "Individual"),
+                _drug_deductible(r, "FamilyPerGroup"),
                 _money(r.get("TEHBInnTier1IndividualMOOP")),
                 _money(r.get("TEHBInnTier1FamilyPerGroupMOOP")),
                 r.get("IsHSAEligible"),
@@ -257,13 +276,13 @@ def _load_plans(conn: sqlite3.Connection, zip_bytes: bytes, states: set[str]) ->
         )
         if len(batch) >= 2000:
             conn.executemany(
-                "INSERT OR REPLACE INTO plans VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", batch
+                "INSERT OR REPLACE INTO plans VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", batch
             )
             n += len(batch)
             batch = []
     if batch:
         conn.executemany(
-            "INSERT OR REPLACE INTO plans VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", batch
+            "INSERT OR REPLACE INTO plans VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", batch
         )
         n += len(batch)
     return n

@@ -115,6 +115,47 @@ STATE_HOUSEHOLDS: dict[str, list[dict]] = {
         {"label": "Concord 4-kid family", "zip": "03301",
          "members": [Member(45), Member(43), Member(16), Member(14), Member(10), Member(6)]},
     ],
+    # AL rating-area gate: 13 areas (al-gra). Confirmed federal-platform live.
+    "AL": [
+        {"label": "Birmingham single 40", "zip": "35203", "members": [Member(40)]},
+        {"label": "Tuscaloosa couple 55+52", "zip": "35401", "members": [Member(55), Member(52)]},
+        {"label": "Montgomery family 42/40/10/8", "zip": "36104",
+         "members": [Member(42), Member(40), Member(10), Member(8)]},
+        {"label": "Anniston single 30 tobacco", "zip": "36201", "members": [Member(30, tobacco=True)]},
+        {"label": "Mobile 4-kid family", "zip": "36602",
+         "members": [Member(45), Member(43), Member(16), Member(14), Member(10), Member(6)]},
+    ],
+    # MS rating-area gate: 6 areas (ms-gra). Confirmed federal-platform live.
+    "MS": [
+        {"label": "Jackson single 40", "zip": "39201", "members": [Member(40)]},
+        {"label": "Biloxi couple 55+52", "zip": "39530", "members": [Member(55), Member(52)]},
+        {"label": "Madison family 42/40/10/8", "zip": "39110",
+         "members": [Member(42), Member(40), Member(10), Member(8)]},
+        {"label": "Jackson single 30 tobacco", "zip": "39201", "members": [Member(30, tobacco=True)]},
+        {"label": "Biloxi 4-kid family", "zip": "39530",
+         "members": [Member(45), Member(43), Member(16), Member(14), Member(10), Member(6)]},
+    ],
+    # SC rating-area gate: one area per county, alphabetical (like FL)
+    # (sc-gra). Confirmed federal-platform live.
+    "SC": [
+        {"label": "Columbia single 40", "zip": "29201", "members": [Member(40)]},
+        {"label": "Greenville couple 55+52", "zip": "29601", "members": [Member(55), Member(52)]},
+        {"label": "Charleston family 42/40/10/8", "zip": "29403",
+         "members": [Member(42), Member(40), Member(10), Member(8)]},
+        {"label": "Sumter single 30 tobacco", "zip": "29150", "members": [Member(30, tobacco=True)]},
+        {"label": "Columbia 4-kid family", "zip": "29201",
+         "members": [Member(45), Member(43), Member(16), Member(14), Member(10), Member(6)]},
+    ],
+    # UT rating-area gate: 6 areas (ut-gra). Confirmed federal-platform live.
+    "UT": [
+        {"label": "Salt Lake City single 40", "zip": "84101", "members": [Member(40)]},
+        {"label": "Provo couple 55+52", "zip": "84601", "members": [Member(55), Member(52)]},
+        {"label": "St George family 42/40/10/8", "zip": "84770",
+         "members": [Member(42), Member(40), Member(10), Member(8)]},
+        {"label": "Logan single 30 tobacco", "zip": "84321", "members": [Member(30, tobacco=True)]},
+        {"label": "Salt Lake City 4-kid family", "zip": "84101",
+         "members": [Member(45), Member(43), Member(16), Member(14), Member(10), Member(6)]},
+    ],
 }
 
 # Every state we've told app/data/zip_lookup.py STATE_MARKETPLACES runs its
@@ -203,8 +244,16 @@ def _cms_individual_amount(items: list[dict]) -> float | None:
     combined-household query returned exactly 2x the individual amount,
     with no individual entry present at all) — so this is NOT a safe
     "take the min" for multi-member households; callers must only use this
-    for single-member households (see _check_cost_sharing)."""
-    amounts = []
+    for single-member households (see _check_cost_sharing).
+
+    Some plans report one "Combined Medical and Drug EHB Deductible"; others
+    split it into separate "Medical EHB Deductible" + "Drug EHB Deductible"
+    entries (seen on a real SC plan: medical 3900, drug 0) — our PUF-loaded
+    deductible_individual is the combined/"Total EHB" figure either way, so
+    taking min() across both split entries (which used to grab the drug-only
+    0) was comparing against the wrong number, not a real pricing mismatch.
+    """
+    by_type: dict[str, float] = {}
     for it in items or []:
         if it.get("network_tier") != "In-Network":
             continue
@@ -213,8 +262,14 @@ def _cms_individual_amount(items: list[dict]) -> float | None:
             continue
         amt = it.get("amount")
         if isinstance(amt, (int, float)):
-            amounts.append(amt)
-    return min(amounts) if amounts else None
+            by_type[it.get("type", "")] = amt
+
+    combined = by_type.get("Combined Medical and Drug EHB Deductible")
+    if combined is not None:
+        return combined
+    if "Medical EHB Deductible" in by_type or "Drug EHB Deductible" in by_type:
+        return by_type.get("Medical EHB Deductible", 0) + by_type.get("Drug EHB Deductible", 0)
+    return min(by_type.values()) if by_type else None
 
 
 def _check_cost_sharing(conn, cms: dict, members: list[Member], area: str) -> str:
@@ -225,7 +280,7 @@ def _check_cost_sharing(conn, cms: dict, members: list[Member], area: str) -> st
     checked = ded_ok = moop_ok = 0
     for scid, plan in list(cms.items())[:40]:
         row = conn.execute(
-            "SELECT deductible_individual, moop_individual FROM plans "
+            "SELECT deductible_individual, deductible_drug_individual, moop_individual FROM plans "
             "WHERE standard_component_id=? AND csr_variation_type LIKE '%Standard%' LIMIT 1",
             (scid,),
         ).fetchone()
@@ -234,10 +289,16 @@ def _check_cost_sharing(conn, cms: dict, members: list[Member], area: str) -> st
         cms_ded = _cms_individual_amount(plan.get("deductibles"))
         cms_moop = _cms_individual_amount(plan.get("moops"))
         checked += 1
-        if cms_ded is not None and row["deductible_individual"] is not None and abs(row["deductible_individual"] - cms_ded) <= 1:
+        # We store medical and drug deductibles as two separate columns when a
+        # plan splits them (see load_puf._drug_deductible); CMS's own combined
+        # figure is medical+drug either way, so sum ours before comparing.
+        ours_ded = row["deductible_individual"]
+        if ours_ded is not None and row["deductible_drug_individual"] is not None:
+            ours_ded = ours_ded + row["deductible_drug_individual"]
+        if cms_ded is not None and ours_ded is not None and abs(ours_ded - cms_ded) <= 1:
             ded_ok += 1
-        elif cms_ded is not None and row["deductible_individual"] is not None:
-            print(f"    DED MISMATCH {scid}: ours {row['deductible_individual']} vs CMS {cms_ded}")
+        elif cms_ded is not None and ours_ded is not None:
+            print(f"    DED MISMATCH {scid}: ours {ours_ded} vs CMS {cms_ded}")
         if cms_moop is not None and row["moop_individual"] is not None and abs(row["moop_individual"] - cms_moop) <= 1:
             moop_ok += 1
         elif cms_moop is not None and row["moop_individual"] is not None:

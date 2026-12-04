@@ -153,6 +153,9 @@ function PlanCard({
       <dl className="mt-1 grid auto-rows-min gap-1 self-start text-sm">
         <Row label="Full premium" value={`${money(p.monthly_premium_full)}/mo`} />
         <Row label="Deductible" value={p.deductible !== null ? money(p.deductible) : "—"} />
+        {p.drug_deductible !== null && (
+          <Row label="Drug deductible" value={money(p.drug_deductible)} />
+        )}
         <Row label="OOP max (individual)" value={p.moop !== null ? money(p.moop) : "—"} />
         {p.moop_family !== null && <Row label="OOP max (family)" value={money(p.moop_family)} />}
         <Row label="HSA eligible" value={p.hsa_eligible === "Yes" ? "Yes" : "No"} />
@@ -463,7 +466,10 @@ function Top10({
                     )}
                   </td>
                   <td className="px-3 py-2 text-right text-ink-muted tabular-nums">
-                    {p.deductible !== null ? money(p.deductible) : "—"}
+                    <div>{p.deductible !== null ? money(p.deductible) : "—"}</div>
+                    {p.drug_deductible !== null && (
+                      <div className="text-xs text-ink-muted/70">{money(p.drug_deductible)} drugs</div>
+                    )}
                   </td>
                   <td className="px-3 py-2 text-right text-ink-muted tabular-nums">
                     <div>{p.moop !== null ? money(p.moop) : "—"}</div>

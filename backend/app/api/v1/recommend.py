@@ -65,6 +65,9 @@ class PlanOut(BaseModel):
     monthly_premium_full: float
     yearly_cost: float
     deductible: float | None
+    # Set only when this plan's drug deductible is tracked separately from
+    # medical and differs from `deductible` — see ranking.ScoredPlan.
+    drug_deductible: float | None
     moop: float | None
     moop_family: float | None
     hsa_eligible: str | None

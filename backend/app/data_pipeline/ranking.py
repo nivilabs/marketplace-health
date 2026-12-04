@@ -74,6 +74,12 @@ class ScoredPlan:
     monthly_premium_full: float  # gross
     yearly_cost: float
     deductible: float | None
+    # Set only when this plan tracks drug cost-sharing separately from
+    # medical (MedicalDrugDeductiblesIntegrated=No) and the drug figure
+    # differs from `deductible` — a household on maintenance medications
+    # may need to clear this before their drugs are covered, regardless of
+    # the (possibly lower, even $0) medical deductible above.
+    drug_deductible: float | None
     moop: float | None  # individual out-of-pocket max
     moop_family: float | None  # family out-of-pocket max (per group)
     hsa_eligible: str | None
@@ -120,7 +126,8 @@ def _candidate_plans(conn: sqlite3.Connection) -> list[sqlite3.Row]:
     # use the premium tax credit, so they're out of scope here.
     return conn.execute(
         "SELECT standard_component_id, plan_id, plan_marketing_name, issuer_id, issuer_name, metal_level, "
-        "plan_type, deductible_individual, deductible_family, moop_individual, moop_family, "
+        "plan_type, deductible_individual, deductible_family, deductible_drug_individual, "
+        "deductible_drug_family, moop_individual, moop_family, "
         "hsa_eligible, formulary_url FROM plans "
         "WHERE csr_variation_type LIKE '%Standard%' AND metal_level != 'Catastrophic' "
         "GROUP BY standard_component_id"
@@ -148,6 +155,7 @@ def _csr_cost_sharing(conn: sqlite3.Connection, csr_level: str | None) -> dict[s
         return {}
     rows = conn.execute(
         "SELECT standard_component_id, deductible_individual, deductible_family, "
+        "deductible_drug_individual, deductible_drug_family, "
         "moop_individual, moop_family FROM plans "
         "WHERE metal_level = 'Silver' AND csr_variation_type = ?",
         (variant_name,),
@@ -187,8 +195,12 @@ def rank(
         moop = csr_row["moop_individual"] if csr_row else p["moop_individual"]
         ded_family = csr_row["deductible_family"] if csr_row else p["deductible_family"]
         moop_family = csr_row["moop_family"] if csr_row else p["moop_family"]
-        # Strict sliders are hard filters.
-        if prefs.deductible_strict and prefs.deductible_target is not None and ded is not None and ded > prefs.deductible_target:
+        drug_ded = csr_row["deductible_drug_individual"] if csr_row else p["deductible_drug_individual"]
+        # Strict sliders are hard filters. A "Strict $X deductible" pick
+        # should hold for drugs too — a plan with $0 medical but a separate,
+        # higher drug deductible would otherwise sneak through.
+        strict_ded = max(ded, drug_ded) if ded is not None and drug_ded is not None else ded
+        if prefs.deductible_strict and prefs.deductible_target is not None and strict_ded is not None and strict_ded > prefs.deductible_target:
             removed += 1
             continue
         if prefs.oop_max_strict and prefs.oop_max_target is not None and moop is not None and moop > prefs.oop_max_target:
@@ -214,6 +226,7 @@ def rank(
                 monthly_premium_full=gross,
                 yearly_cost=round(net * 12 + est_oop, 2),
                 deductible=ded,
+                drug_deductible=drug_ded,
                 moop=moop,
                 moop_family=moop_family,
                 hsa_eligible=p["hsa_eligible"],

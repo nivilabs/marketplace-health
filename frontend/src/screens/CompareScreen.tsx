@@ -100,6 +100,13 @@ export default function CompareScreen() {
               suffix="/mo"
             />
             <CompareMoneyRow label="Deductible" plans={data.plans} pick={(p) => p.deductible} />
+            {data.plans.some((p) => p.drug_deductible !== null) && (
+              <CompareMoneyRow
+                label="Drug deductible (if tracked separately)"
+                plans={data.plans}
+                pick={(p) => p.drug_deductible}
+              />
+            )}
             <CompareMoneyRow label="Out-of-pocket max (individual)" plans={data.plans} pick={(p) => p.moop} />
             <CompareMoneyRow label="Out-of-pocket max (family)" plans={data.plans} pick={(p) => p.moop_family} />
             <CompareSection label="Common medical events" span={data.plans.length} />

@@ -144,6 +144,9 @@ export interface PlanOut {
   monthly_premium_full: number
   yearly_cost: number
   deductible: number | null
+  // Set only when this plan tracks drug cost-sharing separately from medical
+  // and the figure differs — see backend ranking.ScoredPlan.
+  drug_deductible: number | null
   moop: number | null
   moop_family: number | null
   hsa_eligible: string | null
@@ -241,6 +244,7 @@ export interface PlanCompare {
   metal: string
   plan_type: string | null
   deductible: number | null
+  drug_deductible: number | null
   moop: number | null
   moop_family: number | null
   cells: Record<string, string>

@@ -118,6 +118,74 @@ _NH_AREA_COUNTIES: dict[int, list[str]] = {
         "Grafton", "Merrimack", "Sullivan"],
 }
 
+# Alabama: 13 rating areas. Source: CMS CCIIO "Alabama Geographic Rating
+# Areas" (al-gra). Confirmed federal-platform live.
+_AL_AREA_COUNTIES: dict[int, list[str]] = {
+    1: ["Calhoun"],
+    2: ["Lee"],
+    3: ["Bibb", "Blount", "Chilton", "Jefferson", "St. Clair", "Shelby", "Walker"],
+    4: ["Russell"],
+    5: ["Lawrence", "Morgan"],
+    6: ["Geneva", "Henry", "Houston"],
+    7: ["Colbert", "Lauderdale"],
+    8: ["Etowah"],
+    9: ["Limestone", "Madison"],
+    10: ["Mobile"],
+    11: ["Autauga", "Elmore", "Lowndes", "Montgomery"],
+    12: ["Greene", "Hale", "Tuscaloosa"],
+    13: ["Baldwin", "Barbour", "Bullock", "Butler", "Chambers", "Cherokee", "Choctaw", "Clarke",
+         "Clay", "Cleburne", "Coffee", "Conecuh", "Coosa", "Covington", "Crenshaw", "Cullman",
+         "Dale", "Dallas", "DeKalb", "Escambia", "Fayette", "Franklin", "Jackson", "Lamar", "Macon",
+         "Marion", "Marengo", "Marshall", "Monroe", "Perry", "Pickens", "Pike", "Randolph", "Sumter",
+         "Talladega", "Tallapoosa", "Washington", "Wilcox", "Winston"],
+}
+
+# Mississippi: 6 rating areas. Source: CMS CCIIO "Mississippi Geographic
+# Rating Areas" (ms-gra). Confirmed federal-platform live.
+_MS_AREA_COUNTIES: dict[int, list[str]] = {
+    1: ["Tunica", "Tate", "Marshall", "DeSoto"],
+    2: ["Benton", "Tippah", "Union", "Pontotoc", "Lee", "Itawamba"],
+    3: ["Warren", "Madison", "Hinds", "Rankin", "Copiah", "Simpson"],
+    4: ["Lamar", "Forrest", "Perry", "Greene", "Pearl River", "Jones"],
+    5: ["Stone", "George", "Hancock", "Harrison", "Jackson"],
+    6: ["Adams", "Alcorn", "Amite", "Attala", "Bolivar", "Calhoun", "Carroll", "Chickasaw",
+        "Choctaw", "Claiborne", "Clarke", "Clay", "Coahoma", "Covington", "Franklin", "Grenada",
+        "Holmes", "Humphreys", "Issaquena", "Jasper", "Jefferson", "Jefferson Davis", "Kemper",
+        "Lafayette", "Lauderdale", "Lawrence", "Leake", "Leflore", "Lincoln", "Lowndes", "Marion",
+        "Monroe", "Montgomery", "Neshoba", "Newton", "Noxubee", "Oktibbeha", "Panola", "Pike",
+        "Prentiss", "Quitman", "Scott", "Sharkey", "Smith", "Sunflower", "Tallahatchie",
+        "Tishomingo", "Walthall", "Washington", "Wayne", "Webster", "Wilkinson", "Winston",
+        "Yalobusha", "Yazoo"],
+}
+
+# South Carolina: one rating area per county, numbered alphabetically (like
+# Florida). Source: CMS CCIIO "South Carolina Geographic Rating Areas"
+# (sc-gra). Confirmed federal-platform live.
+_SC_AREA_COUNTIES: dict[int, list[str]] = {
+    1: ["Abbeville"], 2: ["Aiken"], 3: ["Allendale"], 4: ["Anderson"], 5: ["Bamberg"],
+    6: ["Barnwell"], 7: ["Beaufort"], 8: ["Berkeley"], 9: ["Calhoun"], 10: ["Charleston"],
+    11: ["Cherokee"], 12: ["Chester"], 13: ["Chesterfield"], 14: ["Clarendon"], 15: ["Colleton"],
+    16: ["Darlington"], 17: ["Dillon"], 18: ["Dorchester"], 19: ["Edgefield"], 20: ["Fairfield"],
+    21: ["Florence"], 22: ["Georgetown"], 23: ["Greenville"], 24: ["Greenwood"], 25: ["Hampton"],
+    26: ["Horry"], 27: ["Jasper"], 28: ["Kershaw"], 29: ["Lancaster"], 30: ["Laurens"],
+    31: ["Lee"], 32: ["Lexington"], 33: ["McCormick"], 34: ["Marion"], 35: ["Marlboro"],
+    36: ["Newberry"], 37: ["Oconee"], 38: ["Orangeburg"], 39: ["Pickens"], 40: ["Richland"],
+    41: ["Saluda"], 42: ["Spartanburg"], 43: ["Sumter"], 44: ["Union"], 45: ["Williamsburg"],
+    46: ["York"],
+}
+
+# Utah: 6 rating areas. Source: CMS CCIIO "Utah Geographic Rating Areas"
+# (ut-gra). Confirmed federal-platform live.
+_UT_AREA_COUNTIES: dict[int, list[str]] = {
+    1: ["Cache", "Rich"],
+    2: ["Box Elder", "Morgan", "Weber"],
+    3: ["Davis", "Salt Lake", "Summit", "Tooele", "Wasatch"],
+    4: ["Utah"],
+    5: ["Iron", "Washington"],
+    6: ["Beaver", "Carbon", "Daggett", "Duchesne", "Emery", "Garfield", "Grand", "Juab", "Kane",
+        "Millard", "Piute", "San Juan", "Sanpete", "Sevier", "Uintah", "Wayne"],
+}
+
 
 def _normalize(county_name: str) -> str:
     """Normalize a CMS county name ('Travis County') to a lookup key ('travis')."""
@@ -146,6 +214,10 @@ _STATE_COUNTY_TO_AREA: dict[str, dict[str, int]] = {
     "WY": _build_crosswalk(_WY_AREA_COUNTIES, 23, "WY"),
     "DE": _build_crosswalk(_DE_AREA_COUNTIES, 3, "DE"),
     "NH": _build_crosswalk(_NH_AREA_COUNTIES, 10, "NH"),
+    "AL": _build_crosswalk(_AL_AREA_COUNTIES, 67, "AL"),
+    "MS": _build_crosswalk(_MS_AREA_COUNTIES, 82, "MS"),
+    "SC": _build_crosswalk(_SC_AREA_COUNTIES, 46, "SC"),
+    "UT": _build_crosswalk(_UT_AREA_COUNTIES, 29, "UT"),
 }
 
 

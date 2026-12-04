@@ -37,6 +37,7 @@ class PlanCompare(BaseModel):
     metal: str
     plan_type: str | None
     deductible: float | None
+    drug_deductible: float | None  # set only when tracked separately from medical
     moop: float | None
     moop_family: float | None
     # benefit_name -> display string ("$35", "50% after deductible",
@@ -94,7 +95,7 @@ def compare(req: CompareRequest) -> CompareResponse:
             # numbers for a household that isn't CSR-eligible.
             prow = conn.execute(
                 "SELECT plan_marketing_name, issuer_name, metal_level, plan_type, deductible_individual, "
-                "moop_individual, moop_family FROM plans "
+                "deductible_drug_individual, moop_individual, moop_family FROM plans "
                 "WHERE standard_component_id = ? AND csr_variation_type LIKE '%Standard%' LIMIT 1",
                 (scid,),
             ).fetchone()
@@ -124,6 +125,7 @@ def compare(req: CompareRequest) -> CompareResponse:
                     metal=prow["metal_level"],
                     plan_type=prow["plan_type"],
                     deductible=prow["deductible_individual"],
+                    drug_deductible=prow["deductible_drug_individual"],
                     moop=prow["moop_individual"],
                     moop_family=prow["moop_family"],
                     cells=cells,

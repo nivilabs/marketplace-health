@@ -144,31 +144,37 @@ function PlanCard({
 }) {
   const p = pick.plan
   return (
-    <div className="grid gap-2 rounded-lg border border-line bg-surface p-4 shadow-sm">
-      <span className="w-fit rounded-full bg-accent px-2 py-0.5 text-xs font-medium text-accent-ink">
+    <div className="grid grid-rows-subgrid gap-2 rounded-lg border border-line bg-surface p-4 shadow-sm sm:row-span-8">
+      <span className="w-fit self-start rounded-full bg-accent px-2 py-0.5 text-xs font-medium text-accent-ink">
         {PICK_LABEL[pick.pick]}
       </span>
-      <div>
+      <div className="self-start">
         <div className="font-medium text-ink">{p.name}</div>
         <div className="text-xs text-ink-muted">
           {p.metal} · {p.plan_type}
         </div>
       </div>
-      <div>
+      <div className="self-start">
         <span className="font-display text-2xl font-semibold text-ink">{money(p.monthly_premium)}</span>
         <span className="text-sm text-ink-muted">/mo after credit</span>
       </div>
-      <p className="text-sm text-ink-muted">{pick.reason}</p>
-      <dl className="mt-1 grid gap-1 text-sm">
+      <p className="self-start text-sm text-ink-muted">{pick.reason}</p>
+      <dl className="mt-1 grid auto-rows-min gap-1 self-start text-sm">
         <Row label="Full premium" value={`${money(p.monthly_premium_full)}/mo`} />
         <Row label="Deductible" value={p.deductible !== null ? money(p.deductible) : "—"} />
         <Row label="OOP max (individual)" value={p.moop !== null ? money(p.moop) : "—"} />
         {p.moop_family !== null && <Row label="OOP max (family)" value={money(p.moop_family)} />}
         <Row label="HSA eligible" value={p.hsa_eligible === "Yes" ? "Yes" : "No"} />
       </dl>
-      <KeepsRow label="doctors" picks={doctors} coverage={p.doctor_coverage} />
-      <KeepsRow label="medicines" picks={medicines} coverage={p.drug_coverage} />
-      <DocLinks p={p} />
+      <div className="self-start">
+        <KeepsRow label="doctors" picks={doctors} coverage={p.doctor_coverage} />
+      </div>
+      <div className="self-start">
+        <KeepsRow label="medicines" picks={medicines} coverage={p.drug_coverage} />
+      </div>
+      <div className="self-start">
+        <DocLinks p={p} />
+      </div>
     </div>
   )
 }
@@ -646,7 +652,7 @@ export default function ResultsScreen() {
               doctors and drugs before enrolling.
             </p>
 
-            <section className="grid gap-3 sm:grid-cols-3">
+            <section className="grid gap-3 sm:grid-cols-3 sm:[grid-template-rows:repeat(8,auto)]">
               {state.data.top3.map((t) => (
                 <PlanCard
                   key={t.pick}

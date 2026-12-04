@@ -265,6 +265,86 @@ _NC_AREA_COUNTIES: dict[int, list[str]] = {
          "Washington", "Lenoir"],
 }
 
+# Kansas: 7 rating areas. Source: CMS CCIIO "Kansas Geographic Rating
+# Areas" (ks-gra). Confirmed federal-platform live.
+_KS_AREA_COUNTIES: dict[int, list[str]] = {
+    1: ["Leavenworth", "Wyandotte", "Johnson", "Miami"],
+    2: ["Marshall", "Nemaha", "Brown", "Doniphan", "Pottawatomie", "Jackson", "Atchison",
+        "Wabaunsee", "Shawnee", "Jefferson", "Lyon", "Osage", "Douglas", "Franklin", "Coffey",
+        "Anderson", "Linn"],
+    3: ["Jewell", "Republic", "Washington", "Mitchell", "Cloud", "Clay", "Riley", "Lincoln",
+        "Ottawa", "Ellsworth", "Saline", "Dickinson", "Geary", "Morris"],
+    4: ["Cheyenne", "Rawlins", "Decatur", "Norton", "Phillips", "Smith", "Sherman", "Thomas",
+        "Sheridan", "Graham", "Rooks", "Osborne", "Wallace", "Logan", "Gove", "Trego", "Ellis",
+        "Russell", "Greeley", "Wichita", "Scott", "Lane", "Ness", "Rush", "Barton"],
+    5: ["Hamilton", "Kearny", "Finney", "Hodgeman", "Pawnee", "Stafford", "Stanton", "Grant",
+        "Haskell", "Gray", "Ford", "Edwards", "Kiowa", "Pratt", "Morton", "Stevens", "Seward",
+        "Meade", "Clark", "Comanche", "Barber"],
+    6: ["Rice", "Reno", "Kingman", "Harper", "McPherson", "Harvey", "Sedgwick", "Sumner", "Marion",
+        "Butler", "Cowley", "Chase", "Greenwood", "Elk", "Chautauqua", "Wilson", "Montgomery"],
+    7: ["Woodson", "Allen", "Neosho", "Labette", "Bourbon", "Crawford", "Cherokee"],
+}
+
+# Nebraska: 4 rating areas. Source: CMS CCIIO "Nebraska Geographic Rating
+# Areas" (ne-gra). Confirmed federal-platform live.
+_NE_AREA_COUNTIES: dict[int, list[str]] = {
+    1: ["Burt", "Dodge", "Douglas", "Sarpy", "Saunders", "Thurston", "Washington"],
+    2: ["Cass", "Fillmore", "Gage", "Jefferson", "Johnson", "Lancaster", "Nemaha", "Otoe", "Pawnee",
+        "Richardson", "Saline", "Seward", "Thayer", "York"],
+    3: ["Adams", "Antelope", "Blaine", "Boone", "Boyd", "Buffalo", "Butler", "Cedar", "Clay",
+        "Colfax", "Cuming", "Custer", "Dakota", "Dawson", "Dixon", "Franklin", "Furnas", "Garfield",
+        "Gosper", "Greeley", "Hall", "Hamilton", "Harlan", "Holt", "Howard", "Kearney", "Keya Paha",
+        "Knox", "Loup", "Madison", "Merrick", "Nance", "Nuckolls", "Phelps", "Pierce", "Platte",
+        "Polk", "Rock", "Sherman", "Stanton", "Valley", "Wayne", "Webster", "Wheeler"],
+    4: ["Arthur", "Banner", "Box Butte", "Brown", "Chase", "Cherry", "Cheyenne", "Dawes", "Deuel",
+        "Dundy", "Frontier", "Garden", "Grant", "Hayes", "Hitchcock", "Hooker", "Keith", "Kimball",
+        "Lincoln", "Logan", "McPherson", "Morrill", "Perkins", "Red Willow", "Scotts Bluff",
+        "Sheridan", "Sioux", "Thomas"],
+}
+
+# Missouri: 10 rating areas. Source: CMS CCIIO "Missouri Geographic
+# Rating Areas" (mo-gra). St. Louis City is an independent city, a
+# county-equivalent CMS labels "Saint Louis City" (not an abbreviation).
+# Confirmed federal-platform live.
+_MO_AREA_COUNTIES: dict[int, list[str]] = {
+    1: ["Atchison", "Nodaway", "Holt", "Andrew", "Buchanan", "Worth", "Gentry", "DeKalb", "Clinton",
+        "Harrison", "Daviess", "Caldwell", "Ray", "Mercer", "Grundy", "Livingston", "Carroll"],
+    2: ["Putnam", "Sullivan", "Linn", "Schuyler", "Adair", "Macon", "Scotland", "Knox", "Shelby",
+        "Clark", "Lewis", "Marion", "Ralls", "Pike"],
+    3: ["Platte", "Clay", "Jackson", "Cass"],
+    4: ["Bates", "Vernon", "Lafayette", "Johnson", "Henry", "Saint Clair", "Saline", "Pettis",
+        "Benton"],
+    5: ["Chariton", "Randolph", "Monroe", "Howard", "Boone", "Audrain", "Cooper", "Morgan", "Camden",
+        "Moniteau", "Cole", "Miller", "Callaway", "Osage", "Maries", "Montgomery", "Gasconade"],
+    6: ["Lincoln", "Warren", "Saint Charles", "Saint Louis", "Saint Louis City", "Franklin",
+        "Jefferson", "Washington", "Saint Francois", "Sainte Genevieve"],
+    7: ["Barton", "Jasper", "Newton", "McDonald"],
+    8: ["Cedar", "Dade", "Lawrence", "Barry", "Hickory", "Polk", "Greene", "Christian", "Stone",
+        "Taney", "Dallas", "Laclede", "Webster", "Wright", "Douglas", "Ozark"],
+    9: ["Pulaski", "Phelps", "Crawford", "Texas", "Dent", "Reynolds", "Iron", "Shannon", "Carter",
+        "Howell", "Oregon", "Ripley"],
+    10: ["Perry", "Madison", "Bollinger", "Cape Girardeau", "Wayne", "Butler", "Stoddard", "Scott",
+         "Mississippi", "New Madrid", "Pemiscot", "Dunklin"],
+}
+
+# Arkansas: 7 rating areas. Source: CMS CCIIO "Arkansas Geographic
+# Rating Areas" (ar-gra). Confirmed federal-platform live.
+_AR_AREA_COUNTIES: dict[int, list[str]] = {
+    1: ["Cleburne", "Lonoke", "Pulaski", "Yell", "Conway", "Perry", "Saline", "Faulkner", "Pope",
+        "Van Buren", "Grant", "Prairie", "White"],
+    2: ["Clay", "Fulton", "Jackson", "Randolph", "Woodruff", "Craighead", "Greene", "Lawrence",
+        "Sharp", "Crittenden", "Independence", "Mississippi", "Saint Francis", "Cross", "Izard",
+        "Poinsett", "Stone"],
+    3: ["Baxter", "Madison", "Washington", "Benton", "Marion", "Boone", "Newton", "Carroll",
+        "Searcy"],
+    4: ["Clark", "Pike", "Garland", "Hot Spring", "Montgomery"],
+    5: ["Arkansas", "Cleveland", "Jefferson", "Phillips", "Ashley", "Dallas", "Lee", "Bradley",
+        "Desha", "Lincoln", "Chicot", "Drew", "Monroe"],
+    6: ["Calhoun", "Lafayette", "Ouachita", "Columbia", "Little River", "Sevier", "Hempstead",
+        "Miller", "Union", "Howard", "Nevada"],
+    7: ["Crawford", "Scott", "Polk", "Franklin", "Sebastian", "Johnson", "Logan"],
+}
+
 
 def _normalize(county_name: str) -> str:
     """Normalize a CMS county name ('Travis County') to a lookup key ('travis')."""
@@ -301,6 +381,10 @@ _STATE_COUNTY_TO_AREA: dict[str, dict[str, int]] = {
     "OK": _build_crosswalk(_OK_AREA_COUNTIES, 77, "OK"),
     "TN": _build_crosswalk(_TN_AREA_COUNTIES, 95, "TN"),
     "NC": _build_crosswalk(_NC_AREA_COUNTIES, 100, "NC"),
+    "KS": _build_crosswalk(_KS_AREA_COUNTIES, 105, "KS"),
+    "NE": _build_crosswalk(_NE_AREA_COUNTIES, 93, "NE"),
+    "MO": _build_crosswalk(_MO_AREA_COUNTIES, 115, "MO"),
+    "AR": _build_crosswalk(_AR_AREA_COUNTIES, 75, "AR"),
 }
 
 

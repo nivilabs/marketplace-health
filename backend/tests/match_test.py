@@ -197,6 +197,46 @@ STATE_HOUSEHOLDS: dict[str, list[dict]] = {
         {"label": "Raleigh 4-kid family", "zip": "27601",
          "members": [Member(45), Member(43), Member(16), Member(14), Member(10), Member(6)]},
     ],
+    # KS rating-area gate: 7 areas (ks-gra). Confirmed federal-platform live.
+    "KS": [
+        {"label": "Kansas City single 40", "zip": "66101", "members": [Member(40)]},
+        {"label": "Wichita couple 55+52", "zip": "67202", "members": [Member(55), Member(52)]},
+        {"label": "Topeka family 42/40/10/8", "zip": "66604",
+         "members": [Member(42), Member(40), Member(10), Member(8)]},
+        {"label": "Hutchinson single 30 tobacco", "zip": "67501", "members": [Member(30, tobacco=True)]},
+        {"label": "Wichita 4-kid family", "zip": "67202",
+         "members": [Member(45), Member(43), Member(16), Member(14), Member(10), Member(6)]},
+    ],
+    # NE rating-area gate: 4 areas (ne-gra). Confirmed federal-platform live.
+    "NE": [
+        {"label": "Omaha single 40", "zip": "68102", "members": [Member(40)]},
+        {"label": "Lincoln couple 55+52", "zip": "68502", "members": [Member(55), Member(52)]},
+        {"label": "David City family 42/40/10/8", "zip": "68001",
+         "members": [Member(42), Member(40), Member(10), Member(8)]},
+        {"label": "Omaha single 30 tobacco", "zip": "68102", "members": [Member(30, tobacco=True)]},
+        {"label": "Lincoln 4-kid family", "zip": "68502",
+         "members": [Member(45), Member(43), Member(16), Member(14), Member(10), Member(6)]},
+    ],
+    # MO rating-area gate: 10 areas (mo-gra). Confirmed federal-platform live.
+    "MO": [
+        {"label": "St Louis single 40", "zip": "63101", "members": [Member(40)]},
+        {"label": "Harrisonville couple 55+52", "zip": "64701", "members": [Member(55), Member(52)]},
+        {"label": "St Charles family 42/40/10/8", "zip": "63301",
+         "members": [Member(42), Member(40), Member(10), Member(8)]},
+        {"label": "Joplin single 30 tobacco", "zip": "64801", "members": [Member(30, tobacco=True)]},
+        {"label": "St Louis 4-kid family", "zip": "63101",
+         "members": [Member(45), Member(43), Member(16), Member(14), Member(10), Member(6)]},
+    ],
+    # AR rating-area gate: 7 areas (ar-gra). Confirmed federal-platform live.
+    "AR": [
+        {"label": "Little Rock single 40", "zip": "72201", "members": [Member(40)]},
+        {"label": "Fort Smith couple 55+52", "zip": "72901", "members": [Member(55), Member(52)]},
+        {"label": "West Memphis family 42/40/10/8", "zip": "72301",
+         "members": [Member(42), Member(40), Member(10), Member(8)]},
+        {"label": "Little Rock single 30 tobacco", "zip": "72201", "members": [Member(30, tobacco=True)]},
+        {"label": "Fort Smith 4-kid family", "zip": "72901",
+         "members": [Member(45), Member(43), Member(16), Member(14), Member(10), Member(6)]},
+    ],
 }
 
 # Every state we've told app/data/zip_lookup.py STATE_MARKETPLACES runs its

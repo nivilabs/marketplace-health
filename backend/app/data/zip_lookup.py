@@ -58,6 +58,8 @@ STATE_MARKETPLACES: dict[str, StateMarketplace] = {
 MEDICARE_URL = "https://www.medicare.gov/plan-compare/"
 MEDICAID_CONTACTS_URL = "https://www.medicaid.gov/about-us/where-can-people-get-help-medicaid-chip"
 
-# V1 prototype scope (CLAUDE.md): Texas first. Other HealthCare.gov (federal
-# platform) states pass ZIP validation too, but plan data only exists for TX.
-LAUNCH_STATE = "TX"
+# V1 prototype scope (CLAUDE.md): Texas first, widening as each state clears
+# the 5-household match-test gate against CMS Window Shop (see
+# backend/tests/match_test.py). Other HealthCare.gov (federal platform)
+# states pass ZIP validation too, but plan data only exists for launched ones.
+LAUNCHED_STATES = {"TX", "FL"}

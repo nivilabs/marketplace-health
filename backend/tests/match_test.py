@@ -6,7 +6,7 @@ script, for each test household, asks CMS for those figures and compares them
 against what OUR engine computes from the local PUF SQLite — the design doc's
 "definition of done" gate (docs/design.md).
 
-Households are made-up (CLAUDE.md: no real/personal test data). TX only.
+Households are made-up (CLAUDE.md: no real/personal test data). TX + FL.
 
 Run:
   PLAN_DB_PATH=/path/to/planfinder.sqlite \
@@ -38,6 +38,14 @@ HOUSEHOLDS = [
      "members": [Member(42), Member(40), Member(10), Member(8)]},
     {"label": "El Paso single 30 tobacco", "zip": "79901", "members": [Member(30, tobacco=True)]},
     {"label": "San Antonio 4-kid family", "zip": "78205",
+     "members": [Member(45), Member(43), Member(16), Member(14), Member(10), Member(6)]},
+    # FL rating-area gate (6ced3dbc): same rule coverage as TX, different state.
+    {"label": "Miami single 40", "zip": "33101", "members": [Member(40)]},
+    {"label": "Orlando couple 55+52", "zip": "32801", "members": [Member(55), Member(52)]},
+    {"label": "Tampa family 42/40/10/8", "zip": "33602",
+     "members": [Member(42), Member(40), Member(10), Member(8)]},
+    {"label": "Tallahassee single 30 tobacco", "zip": "32301", "members": [Member(30, tobacco=True)]},
+    {"label": "Miami 4-kid family", "zip": "33101",
      "members": [Member(45), Member(43), Member(16), Member(14), Member(10), Member(6)]},
 ]
 
@@ -178,8 +186,12 @@ def _check_cost_sharing(conn, cms: dict, members: list[Member], area: str) -> st
         checked += 1
         if cms_ded is not None and row["deductible_individual"] is not None and abs(row["deductible_individual"] - cms_ded) <= 1:
             ded_ok += 1
+        elif cms_ded is not None and row["deductible_individual"] is not None:
+            print(f"    DED MISMATCH {scid}: ours {row['deductible_individual']} vs CMS {cms_ded}")
         if cms_moop is not None and row["moop_individual"] is not None and abs(row["moop_individual"] - cms_moop) <= 1:
             moop_ok += 1
+        elif cms_moop is not None and row["moop_individual"] is not None:
+            print(f"    MOOP MISMATCH {scid}: ours {row['moop_individual']} vs CMS {cms_moop}")
     return f"{ded_ok}/{checked} deductibles, {moop_ok}/{checked} MOOPs match"
 
 

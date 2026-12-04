@@ -4,7 +4,7 @@ from pydantic import BaseModel
 
 from app.cms.client import get_cms_client
 from app.data.zip_lookup import (
-    LAUNCH_STATE,
+    LAUNCHED_STATES,
     MEDICAID_CONTACTS_URL,
     MEDICARE_URL,
     STATE_MARKETPLACES,
@@ -95,7 +95,7 @@ async def get_start(zip: str = Query(..., pattern=r"^\d{5}$")) -> StartResponse:
         state=state,
         state_name=STATE_NAMES.get(state, state),
         uses_healthcare_gov=uses_healthcare_gov,
-        launched=uses_healthcare_gov and state == LAUNCH_STATE,
+        launched=uses_healthcare_gov and state in LAUNCHED_STATES,
         counties=[County(name=c.get("name", ""), fips=c.get("fips", "")) for c in counties],
         links=StartLinks(
             medicare=MEDICARE_URL,

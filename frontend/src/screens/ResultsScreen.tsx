@@ -399,7 +399,7 @@ function Top10({
         </p>
       )}
       {compare.kind === "ok" && (
-        <CompareGrid data={compare.data} top10={top10} doctors={doctors} medicines={medicines} />
+        <CompareGrid data={compare.data} allPlans={allPlans} doctors={doctors} medicines={medicines} />
       )}
     </section>
   )
@@ -407,16 +407,16 @@ function Top10({
 
 function CompareGrid({
   data,
-  top10,
+  allPlans,
   doctors,
   medicines,
 }: {
   data: CompareResponse
-  top10: PlanOut[]
+  allPlans: PlanOut[]
   doctors: CodedPick[]
   medicines: CodedPick[]
 }) {
-  const byId = new Map(top10.map((p) => [p.plan_id, p]))
+  const byId = new Map(allPlans.map((p) => [p.plan_id, p]))
   const premium = (planId: string, full: boolean): number | null => {
     const p = byId.get(planId)
     if (!p) return null

@@ -240,6 +240,25 @@ function Row({ label, value }: { label: string; value: string }) {
 
 const MAX_COMPARE = 3
 
+type SortMode = "premium" | "premium_doctors" | "premium_deductible" | "premium_deductible_oop" | "providers"
+
+function SortTile({ active, onClick, label }: { active: boolean; onClick: () => void; label: string }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={`rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
+        active
+          ? "border-accent bg-accent text-accent-ink"
+          : "border-line bg-surface text-ink-muted hover:border-accent hover:text-ink"
+      }`}
+    >
+      {label}
+    </button>
+  )
+}
+
 function Top10({
   top10,
   allPlans,
@@ -253,14 +272,44 @@ function Top10({
 }) {
   const [selected, setSelected] = useState<string[]>([])
   const [showAll, setShowAll] = useState(false)
-  // Backend returns cost-sorted (cheapest first). The cost header toggles asc/desc.
-  const [costAsc, setCostAsc] = useState(true)
   const base = showAll ? allPlans : top10
-  const rows = [...base].sort((a, b) =>
-    costAsc ? a.monthly_premium - b.monthly_premium : b.monthly_premium - a.monthly_premium,
-  )
   const hasDoctors = doctors.length > 0
   const hasMeds = medicines.length > 0
+
+  const [sortMode, setSortMode] = useState<SortMode>("premium")
+  const num = (v: number | null) => (v === null ? Number.POSITIVE_INFINITY : v)
+  const coveredCount = (picks: CodedPick[], coverage: Record<string, string>) =>
+    picks.filter((d) => COVERED.has(coverage[d.code] ?? "")).length
+  const allDoctorsCovered = (p: PlanOut) =>
+    hasDoctors && coveredCount(doctors, p.doctor_coverage) === doctors.length
+
+  let rows = [...base]
+  if (sortMode === "premium_doctors" && hasDoctors) {
+    const full = rows.filter(allDoctorsCovered)
+    rows = full.length > 0 ? full : rows
+  }
+  rows.sort((a, b) => {
+    switch (sortMode) {
+      case "premium_deductible":
+        return a.monthly_premium - b.monthly_premium || num(a.deductible) - num(b.deductible)
+      case "premium_deductible_oop":
+        return (
+          a.monthly_premium - b.monthly_premium ||
+          num(a.deductible) - num(b.deductible) ||
+          num(a.moop) - num(b.moop)
+        )
+      case "providers": {
+        const ca = coveredCount(doctors, a.doctor_coverage) + coveredCount(medicines, a.drug_coverage)
+        const cb = coveredCount(doctors, b.doctor_coverage) + coveredCount(medicines, b.drug_coverage)
+        return cb - ca || a.monthly_premium - b.monthly_premium
+      }
+      case "premium_doctors":
+      case "premium":
+      default:
+        return a.monthly_premium - b.monthly_premium
+    }
+  })
+  const noFullDoctorMatch = sortMode === "premium_doctors" && hasDoctors && !base.some(allDoctorsCovered)
   const [compare, setCompare] = useState<
     { kind: "idle" } | { kind: "loading" } | { kind: "error"; message: string } | { kind: "ok"; data: CompareResponse }
   >({ kind: "idle" })
@@ -287,6 +336,40 @@ function Top10({
         </h2>
         <span className="text-xs text-ink-muted">Tick up to {MAX_COMPARE} plans to compare benefits</span>
       </div>
+
+      <div className="mb-3 flex flex-wrap gap-2">
+        <SortTile active={sortMode === "premium"} onClick={() => setSortMode("premium")} label="Lowest premium" />
+        {hasDoctors && (
+          <SortTile
+            active={sortMode === "premium_doctors"}
+            onClick={() => setSortMode("premium_doctors")}
+            label="Premium + keeps all doctors"
+          />
+        )}
+        <SortTile
+          active={sortMode === "premium_deductible"}
+          onClick={() => setSortMode("premium_deductible")}
+          label="Premium + deductible"
+        />
+        <SortTile
+          active={sortMode === "premium_deductible_oop"}
+          onClick={() => setSortMode("premium_deductible_oop")}
+          label="Premium + deductible + OOP max"
+        />
+        {(hasDoctors || hasMeds) && (
+          <SortTile
+            active={sortMode === "providers"}
+            onClick={() => setSortMode("providers")}
+            label="Best doctor/medicine coverage"
+          />
+        )}
+      </div>
+      {noFullDoctorMatch && (
+        <p className="mb-3 text-xs text-amber-700 dark:text-amber-300">
+          No plan in this list covers all {doctors.length} of your doctors — showing by premium instead.
+        </p>
+      )}
+
       <div className="overflow-x-auto rounded-lg border border-line">
         <table className="w-full text-sm">
           <thead className="bg-surface text-left text-ink-muted">
@@ -294,15 +377,7 @@ function Top10({
               <th className="w-10 px-3 py-2"></th>
               <th className="px-3 py-2 font-medium">Plan</th>
               <th className="px-3 py-2 font-medium">Metal</th>
-              <th className="px-3 py-2 text-right font-medium">
-                <button
-                  type="button"
-                  onClick={() => setCostAsc((v) => !v)}
-                  className="inline-flex items-center gap-1 font-medium text-accent hover:underline"
-                >
-                  You pay/mo {costAsc ? "↑" : "↓"}
-                </button>
-              </th>
+              <th className="px-3 py-2 text-right font-medium">You pay/mo</th>
               <th className="px-3 py-2 text-right font-medium">Deductible</th>
               <th className="px-3 py-2 text-right font-medium">OOP max</th>
               {hasDoctors && <th className="px-3 py-2 text-center font-medium">Doctors</th>}

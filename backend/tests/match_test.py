@@ -82,6 +82,39 @@ STATE_HOUSEHOLDS: dict[str, list[dict]] = {
         {"label": "Flagstaff 4-kid family", "zip": "86001",
          "members": [Member(45), Member(43), Member(16), Member(14), Member(10), Member(6)]},
     ],
+    # WY rating-area gate: Natrona and Laramie each get their own area (1, 2),
+    # everything else is area 3 (wy-gra). Confirmed federal-platform live.
+    "WY": [
+        {"label": "Casper single 40", "zip": "82609", "members": [Member(40)]},
+        {"label": "Cheyenne couple 55+52", "zip": "82001", "members": [Member(55), Member(52)]},
+        {"label": "Sheridan family 42/40/10/8", "zip": "82801",
+         "members": [Member(42), Member(40), Member(10), Member(8)]},
+        {"label": "Laramie single 30 tobacco", "zip": "82001", "members": [Member(30, tobacco=True)]},
+        {"label": "Casper 4-kid family", "zip": "82609",
+         "members": [Member(45), Member(43), Member(16), Member(14), Member(10), Member(6)]},
+    ],
+    # DE rating-area gate: single statewide area (de-gra). Confirmed
+    # federal-platform live.
+    "DE": [
+        {"label": "Dover single 40", "zip": "19901", "members": [Member(40)]},
+        {"label": "Wilmington couple 55+52", "zip": "19711", "members": [Member(55), Member(52)]},
+        {"label": "Newark family 42/40/10/8", "zip": "19711",
+         "members": [Member(42), Member(40), Member(10), Member(8)]},
+        {"label": "Georgetown single 30 tobacco", "zip": "19930", "members": [Member(30, tobacco=True)]},
+        {"label": "Dover 4-kid family", "zip": "19901",
+         "members": [Member(45), Member(43), Member(16), Member(14), Member(10), Member(6)]},
+    ],
+    # NH rating-area gate: single statewide area (nh-gra). Confirmed
+    # federal-platform live.
+    "NH": [
+        {"label": "Manchester single 40", "zip": "03101", "members": [Member(40)]},
+        {"label": "Concord couple 55+52", "zip": "03301", "members": [Member(55), Member(52)]},
+        {"label": "Berlin family 42/40/10/8", "zip": "03570",
+         "members": [Member(42), Member(40), Member(10), Member(8)]},
+        {"label": "Manchester single 30 tobacco", "zip": "03101", "members": [Member(30, tobacco=True)]},
+        {"label": "Concord 4-kid family", "zip": "03301",
+         "members": [Member(45), Member(43), Member(16), Member(14), Member(10), Member(6)]},
+    ],
 }
 
 # Every state we've told app/data/zip_lookup.py STATE_MARKETPLACES runs its
@@ -163,11 +196,14 @@ def cms_plans(place: dict, members: list[Member], key: str) -> dict[str, dict]:
 
 
 def _cms_individual_amount(items: list[dict]) -> float | None:
-    """The per-person (individual) deductible/MOOP: the minimum amount among the
-    standard (no-CSR) in-network entries. CMS flags entries `individual: True`
-    only for single households; for families every entry is `individual: False`
-    and the per-person value is simply the smaller of the per-person/family
-    pair — so taking the min is correct in both cases."""
+    """The per-person (individual) deductible/MOOP, from a single-member
+    household query only. For couples/families, CMS's deductibles[] stops
+    including a per-person entry for aggregate (non-embedded) plans — it
+    returns only the combined family figure (seen on real WY/DE plans: a
+    combined-household query returned exactly 2x the individual amount,
+    with no individual entry present at all) — so this is NOT a safe
+    "take the min" for multi-member households; callers must only use this
+    for single-member households (see _check_cost_sharing)."""
     amounts = []
     for it in items or []:
         if it.get("network_tier") != "In-Network":
@@ -182,7 +218,10 @@ def _cms_individual_amount(items: list[dict]) -> float | None:
 
 
 def _check_cost_sharing(conn, cms: dict, members: list[Member], area: str) -> str:
-    """Compare our deductible/MOOP to CMS for a few plans both sides priced."""
+    """Compare our deductible/MOOP to CMS for a few plans both sides priced.
+    Single-member households only — see _cms_individual_amount."""
+    if len(members) > 1:
+        return "skipped (multi-member; per-person figure isn't comparable, see _cms_individual_amount)"
     checked = ded_ok = moop_ok = 0
     for scid, plan in list(cms.items())[:40]:
         row = conn.execute(

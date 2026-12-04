@@ -92,6 +92,32 @@ _AZ_AREA_COUNTIES: dict[int, list[str]] = {
     7: ["Graham", "Greenlee", "Cochise"],
 }
 
+# Wyoming: MSAs+1 — Natrona and Laramie each get their own area, every
+# other county is lumped into area 3. Source: CMS CCIIO "Wyoming
+# Geographic Rating Areas" (wy-gra). Confirmed federal-platform live.
+_WY_AREA_COUNTIES: dict[int, list[str]] = {
+    1: ["Natrona"],
+    2: ["Laramie"],
+    3: ["Albany", "Big Horn", "Campbell", "Carbon", "Converse", "Crook", "Fremont", "Goshen",
+        "Hot Springs", "Johnson", "Lincoln", "Niobrara", "Park", "Platte", "Sheridan", "Sublette",
+        "Sweetwater", "Teton", "Uinta", "Washakie", "Weston"],
+}
+
+# Delaware: single statewide rating area, all 3 counties. Source: CMS
+# CCIIO "Delaware Geographic Rating Areas" (de-gra). Confirmed
+# federal-platform live.
+_DE_AREA_COUNTIES: dict[int, list[str]] = {
+    1: ["Kent", "New Castle", "Sussex"],
+}
+
+# New Hampshire: single statewide rating area, all 10 counties. Source:
+# CMS CCIIO "New Hampshire Geographic Rating Areas" (nh-gra). Confirmed
+# federal-platform live.
+_NH_AREA_COUNTIES: dict[int, list[str]] = {
+    1: ["Rockingham", "Strafford", "Hillsborough", "Belknap", "Carroll", "Cheshire", "Coos",
+        "Grafton", "Merrimack", "Sullivan"],
+}
+
 
 def _normalize(county_name: str) -> str:
     """Normalize a CMS county name ('Travis County') to a lookup key ('travis')."""
@@ -117,6 +143,9 @@ _STATE_COUNTY_TO_AREA: dict[str, dict[str, int]] = {
     "TX": _build_crosswalk(_TX_AREA_COUNTIES, 254, "TX"),
     "FL": _build_crosswalk(_FL_AREA_COUNTIES, 67, "FL"),
     "AZ": _build_crosswalk(_AZ_AREA_COUNTIES, 15, "AZ"),
+    "WY": _build_crosswalk(_WY_AREA_COUNTIES, 23, "WY"),
+    "DE": _build_crosswalk(_DE_AREA_COUNTIES, 3, "DE"),
+    "NH": _build_crosswalk(_NH_AREA_COUNTIES, 10, "NH"),
 }
 
 

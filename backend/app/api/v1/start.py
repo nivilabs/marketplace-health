@@ -3,6 +3,7 @@ from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
 from app.cms.client import get_cms_client
+from app.cms.marketplace_status import is_federal_marketplace
 from app.data.zip_lookup import (
     LAUNCHED_STATES,
     MEDICAID_CONTACTS_URL,
@@ -89,13 +90,25 @@ async def get_start(zip: str = Query(..., pattern=r"^\d{5}$")) -> StartResponse:
         state = counties[0].get("state", "")
     exchange = STATE_MARKETPLACES.get(state)
     uses_healthcare_gov = exchange is None
+    launched = uses_healthcare_gov and state in LAUNCHED_STATES
+
+    # Our LAUNCHED_STATES table can go stale faster than we notice (Georgia
+    # moved to its own exchange in 2024 and we didn't catch it until a
+    # match-test run broke) — for any state we're about to price locally,
+    # confirm live that CMS still agrees it's on the federal platform before
+    # claiming "launched". Only probes launched states: SBM states are
+    # already the conservative (link-out) default, so there's no mispricing
+    # risk to catch there.
+    if launched and not await is_federal_marketplace(state, store.PLAN_YEAR):
+        launched = False
+        uses_healthcare_gov = False
 
     return StartResponse(
         zip=zip,
         state=state,
         state_name=STATE_NAMES.get(state, state),
         uses_healthcare_gov=uses_healthcare_gov,
-        launched=uses_healthcare_gov and state in LAUNCHED_STATES,
+        launched=launched,
         counties=[County(name=c.get("name", ""), fips=c.get("fips", "")) for c in counties],
         links=StartLinks(
             medicare=MEDICARE_URL,

@@ -38,6 +38,7 @@ STATE_MARKETPLACES: dict[str, StateMarketplace] = {
     "CO": StateMarketplace("Connect for Health Colorado", "https://connectforhealthco.com"),
     "CT": StateMarketplace("Access Health CT", "https://www.accesshealthct.com"),
     "DC": StateMarketplace("DC Health Link", "https://www.dchealthlink.com"),
+    "GA": StateMarketplace("Georgia Access", "https://georgiaaccess.gov"),
     "ID": StateMarketplace("Your Health Idaho", "https://www.yourhealthidaho.org"),
     "KY": StateMarketplace("kynect", "https://kynect.ky.gov"),
     "ME": StateMarketplace("CoverME.gov", "https://www.coverme.gov"),

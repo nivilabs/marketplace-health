@@ -120,6 +120,13 @@ export default function StartScreen() {
         </p>
       </header>
 
+      <p className="rounded-md border border-line bg-surface p-3 text-sm text-ink-muted">
+        This tool covers plans sold on <strong className="text-ink">HealthCare.gov</strong>, the federal
+        marketplace. A number of states run their own marketplace instead (for example California, New
+        York, and Washington) — if yours is one of them, we don't have that state's plan data, but we'll
+        point you to the right site below.
+      </p>
+
       <fieldset className="grid gap-3">
         <legend className="sr-only">Shopping for</legend>
         {choices.map((c) => (

@@ -188,11 +188,18 @@ def _coverage_top3(
         picks.append(("lowest_cost", f"Lowest monthly premium — ${cheapest.monthly_premium:.0f}/mo.", cheapest))
         used.add(cheapest.plan_id)
 
-    protection = min(
-        (p for p in ranked if p.plan_id not in used and p.moop is not None),
-        key=lambda p: p.moop,
-        default=None,
-    )
+    # "Best protection" means lowest worst-case AT the same price point, not the
+    # lowest MOOP in the whole market — a $988/mo Gold plan isn't "protection"
+    # next to two $0/mo picks, it's just a different, far costlier plan. Restrict
+    # to plans tied with the cheapest net premium; only widen the search if none
+    # are left there.
+    floor_premium = cheapest.monthly_premium if cheapest else min((p.monthly_premium for p in ranked), default=None)
+    protection_pool = [
+        p for p in ranked if p.plan_id not in used and p.moop is not None and p.monthly_premium == floor_premium
+    ]
+    if not protection_pool:
+        protection_pool = [p for p in ranked if p.plan_id not in used and p.moop is not None]
+    protection = min(protection_pool, key=lambda p: p.moop, default=None)
     if protection:
         picks.append(
             ("best_protection", f"Lowest worst case - ${protection.moop:,.0f} out-of-pocket max.", protection)

@@ -237,7 +237,15 @@ def pick_top3(ranked: list[ScoredPlan]) -> list[tuple[str, str, ScoredPlan]]:
         picks.append(("best_match", "Best overall balance of cost and coverage for your preferences.", best))
         used.add(best.plan_id)
 
-    protect_pool = [p for p in ranked if p.plan_id not in used and p.moop is not None and p.score >= 70]
+    # "Best protection" means lowest worst-case AT the cheapest price point, not
+    # the lowest MOOP anywhere in the market — a far pricier plan isn't
+    # "protection" next to a $0/mo pick, it's just a different, costlier plan.
+    # Restrict to plans tied with the cheapest net premium; only widen if none
+    # are left there.
+    floor_premium = cheapest.monthly_premium
+    protect_pool = [
+        p for p in ranked if p.plan_id not in used and p.moop is not None and p.monthly_premium == floor_premium
+    ]
     if not protect_pool:
         protect_pool = [p for p in ranked if p.plan_id not in used and p.moop is not None]
     protection = min(protect_pool, key=lambda p: p.moop, default=None)

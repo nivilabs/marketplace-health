@@ -156,6 +156,47 @@ STATE_HOUSEHOLDS: dict[str, list[dict]] = {
         {"label": "Salt Lake City 4-kid family", "zip": "84101",
          "members": [Member(45), Member(43), Member(16), Member(14), Member(10), Member(6)]},
     ],
+    # LA rating-area gate: 8 parish-based areas (la-gra). Confirmed
+    # federal-platform live.
+    "LA": [
+        {"label": "New Orleans single 40", "zip": "70112", "members": [Member(40)]},
+        {"label": "Lake Charles couple 55+52", "zip": "70601", "members": [Member(55), Member(52)]},
+        {"label": "Baton Rouge family 42/40/10/8", "zip": "70802",
+         "members": [Member(42), Member(40), Member(10), Member(8)]},
+        {"label": "Monroe single 30 tobacco", "zip": "71201", "members": [Member(30, tobacco=True)]},
+        {"label": "New Orleans 4-kid family", "zip": "70112",
+         "members": [Member(45), Member(43), Member(16), Member(14), Member(10), Member(6)]},
+    ],
+    # OK rating-area gate: 5 areas (ok-gra). Confirmed federal-platform live.
+    "OK": [
+        {"label": "Enid single 40", "zip": "73701", "members": [Member(40)]},
+        {"label": "Lawton couple 55+52", "zip": "73501", "members": [Member(55), Member(52)]},
+        {"label": "Shawnee family 42/40/10/8", "zip": "74801",
+         "members": [Member(42), Member(40), Member(10), Member(8)]},
+        {"label": "Enid single 30 tobacco", "zip": "73701", "members": [Member(30, tobacco=True)]},
+        {"label": "Lawton 4-kid family", "zip": "73501",
+         "members": [Member(45), Member(43), Member(16), Member(14), Member(10), Member(6)]},
+    ],
+    # TN rating-area gate: 8 areas (tn-gra). Confirmed federal-platform live.
+    "TN": [
+        {"label": "Nashville single 40", "zip": "37201", "members": [Member(40)]},
+        {"label": "Memphis couple 55+52", "zip": "38103", "members": [Member(55), Member(52)]},
+        {"label": "Chattanooga family 42/40/10/8", "zip": "37402",
+         "members": [Member(42), Member(40), Member(10), Member(8)]},
+        {"label": "Nashville single 30 tobacco", "zip": "37201", "members": [Member(30, tobacco=True)]},
+        {"label": "Memphis 4-kid family", "zip": "38103",
+         "members": [Member(45), Member(43), Member(16), Member(14), Member(10), Member(6)]},
+    ],
+    # NC rating-area gate: 16 areas (nc-gra). Confirmed federal-platform live.
+    "NC": [
+        {"label": "Raleigh single 40", "zip": "27601", "members": [Member(40)]},
+        {"label": "Charlotte couple 55+52", "zip": "28202", "members": [Member(55), Member(52)]},
+        {"label": "Greensboro family 42/40/10/8", "zip": "27401",
+         "members": [Member(42), Member(40), Member(10), Member(8)]},
+        {"label": "Greenville single 30 tobacco", "zip": "27858", "members": [Member(30, tobacco=True)]},
+        {"label": "Raleigh 4-kid family", "zip": "27601",
+         "members": [Member(45), Member(43), Member(16), Member(14), Member(10), Member(6)]},
+    ],
 }
 
 # Every state we've told app/data/zip_lookup.py STATE_MARKETPLACES runs its

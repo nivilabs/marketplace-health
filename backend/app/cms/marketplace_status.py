@@ -36,6 +36,10 @@ _PROBE_PLACE: dict[str, tuple[str, str]] = {
     "MS": ("28049", "39201"),  # Hinds
     "SC": ("45079", "29201"),  # Richland
     "UT": ("49035", "84101"),  # Salt Lake
+    "LA": ("22071", "70112"),  # Orleans
+    "OK": ("40109", "73102"),  # Oklahoma
+    "TN": ("47037", "37201"),  # Davidson
+    "NC": ("37183", "27601"),  # Wake
 }
 
 

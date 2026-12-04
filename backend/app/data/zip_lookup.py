@@ -63,4 +63,4 @@ MEDICAID_CONTACTS_URL = "https://www.medicaid.gov/about-us/where-can-people-get-
 # the 5-household match-test gate against CMS Window Shop (see
 # backend/tests/match_test.py). Other HealthCare.gov (federal platform)
 # states pass ZIP validation too, but plan data only exists for launched ones.
-LAUNCHED_STATES = {"TX", "FL", "AZ", "WY", "DE", "NH", "AL", "MS", "SC", "UT"}
+LAUNCHED_STATES = {"TX", "FL", "AZ", "WY", "DE", "NH", "AL", "MS", "SC", "UT", "LA", "OK", "TN", "NC"}

@@ -186,6 +186,85 @@ _UT_AREA_COUNTIES: dict[int, list[str]] = {
         "Millard", "Piute", "San Juan", "Sanpete", "Sevier", "Uintah", "Wayne"],
 }
 
+# Louisiana: 8 rating areas, by parish. Source: CMS CCIIO "Louisiana
+# Geographic Rating Areas" (la-gra). Confirmed federal-platform live.
+_LA_AREA_COUNTIES: dict[int, list[str]] = {
+    1: ["Orleans", "St. Bernard", "Plaquemines", "Jefferson", "St. Charles", "St. John the Baptist",
+        "St. James", "St. Tammany"],
+    2: ["Lafourche", "Terrebonne", "Assumption"],
+    3: ["Lafayette", "St. Martin", "St. Mary", "Iberia", "Vermillion", "Acadia", "St. Landry",
+        "Evangeline"],
+    4: ["Cameron", "Jefferson Davis", "Calcasieu", "Allen", "Beauregard"],
+    5: ["East Baton Rouge", "West Baton Rouge", "Iberville", "Pointe Coupee", "West Feliciana",
+        "East Feliciana", "Ascension", "Livingston", "St. Helena", "Tangipahoa", "Washington"],
+    6: ["Rapides", "Vernon", "Avoyelles", "Concordia", "Catahoula", "La Salle", "Grant", "Winn"],
+    7: ["Ouachita", "East Carroll", "West Carroll", "Madison", "Tensas", "Franklin", "Richland",
+        "Morehouse", "Caldwell", "Jackson", "Lincoln", "Union"],
+    8: ["Bossier", "Caddo", "Webster", "Claiborne", "Bienville", "Red River", "De Soto",
+        "Natchitoches", "Sabine"],
+}
+
+# Oklahoma: 5 rating areas. Source: CMS CCIIO "Oklahoma Geographic Rating
+# Areas" (ok-gra). Confirmed federal-platform live.
+_OK_AREA_COUNTIES: dict[int, list[str]] = {
+    1: ["Le Flore", "Sequoyah"],
+    2: ["Comanche"],
+    3: ["Canadian", "Cleveland", "Grady", "Lincoln", "Logan", "McClain", "Oklahoma"],
+    4: ["Creek", "Okmulgee", "Osage", "Pawnee", "Rogers", "Tulsa", "Wagoner"],
+    5: ["Adair", "Alfalfa", "Atoka", "Beaver", "Beckham", "Blaine", "Bryan", "Caddo", "Carter",
+        "Cherokee", "Choctaw", "Cimarron", "Coal", "Cotton", "Craig", "Custer", "Delaware", "Dewey",
+        "Ellis", "Garfield", "Garvin", "Grant", "Greer", "Harmon", "Harper", "Haskell", "Hughes",
+        "Jackson", "Jefferson", "Johnston", "Kay", "Kingfisher", "Kiowa", "Latimer", "Love", "Major",
+        "Marshall", "Mayes", "McCurtain", "McIntosh", "Murray", "Muskogee", "Noble", "Nowata",
+        "Okfuskee", "Ottawa", "Payne", "Pittsburg", "Pontotoc", "Pottawatomie", "Pushmataha",
+        "Roger Mills", "Seminole", "Stephens", "Texas", "Tillman", "Washington", "Washita", "Woods",
+        "Woodward"],
+}
+
+# Tennessee: 8 rating areas. Source: CMS CCIIO "Tennessee Geographic
+# Rating Areas" (tn-gra). Confirmed federal-platform live.
+_TN_AREA_COUNTIES: dict[int, list[str]] = {
+    1: ["Carter", "Greene", "Hancock", "Hawkins", "Johnson", "Sullivan", "Unicoi", "Washington"],
+    2: ["Anderson", "Blount", "Campbell", "Claiborne", "Cocke", "Grainger", "Hamblen", "Jefferson",
+        "Knox", "Loudon", "Monroe", "Morgan", "Roane", "Scott", "Sevier", "Union"],
+    3: ["Bledsoe", "Bradley", "Franklin", "Grundy", "Hamilton", "Marion", "McMinn", "Meigs", "Polk",
+        "Rhea", "Sequatchie"],
+    4: ["Cheatham", "Davidson", "Montgomery", "Robertson", "Rutherford", "Sumner", "Trousdale",
+        "Williamson", "Wilson"],
+    5: ["Benton", "Carroll", "Chester", "Crockett", "Decatur", "Dyer", "Gibson", "Hardeman",
+        "Hardin", "Henderson", "Henry", "Lake", "Madison", "McNairy", "Obion", "Weakley"],
+    6: ["Fayette", "Haywood", "Lauderdale", "Shelby", "Tipton"],
+    7: ["Cannon", "Clay", "Cumberland", "DeKalb", "Fentress", "Jackson", "Macon", "Overton",
+        "Pickett", "Putnam", "Smith", "Van Buren", "Warren", "White"],
+    8: ["Bedford", "Coffee", "Dickson", "Giles", "Hickman", "Houston", "Humphreys", "Lawrence",
+        "Lewis", "Lincoln", "Marshall", "Maury", "Moore", "Perry", "Stewart", "Wayne"],
+}
+
+# North Carolina: 16 rating areas. Source: CMS CCIIO "North Carolina
+# Geographic Rating Areas" (nc-gra). Confirmed federal-platform live.
+_NC_AREA_COUNTIES: dict[int, list[str]] = {
+    1: ["Avery", "Buncombe", "Cherokee", "Clay", "Graham", "Haywood", "Henderson", "Jackson",
+        "McDowell", "Macon", "Madison", "Mitchell", "Polk", "Rutherford", "Swain", "Transylvania",
+        "Yancey"],
+    2: ["Alexander", "Burke", "Caldwell", "Iredell", "Catawba"],
+    3: ["Alleghany", "Ashe", "Watauga", "Wilkes"],
+    4: ["Anson", "Cabarrus", "Mecklenburg", "Rowan", "Stanly", "Union"],
+    5: ["Cleveland", "Gaston", "Lincoln"],
+    6: ["Davidson", "Davie", "Forsyth", "Stokes", "Surry", "Yadkin"],
+    7: ["Guilford", "Randolph", "Rockingham"],
+    8: ["Montgomery", "Moore"],
+    9: ["Bladen", "Cumberland", "Harnett", "Hoke", "Richmond", "Robeson", "Sampson", "Scotland"],
+    10: ["Granville", "Vance", "Warren"],
+    11: ["Alamance", "Caswell", "Chatham", "Durham", "Lee", "Orange", "Person"],
+    12: ["Bertie", "Camden", "Chowan", "Currituck", "Gates", "Halifax", "Hertford", "Martin",
+         "Northampton", "Pasquotank", "Perquimans"],
+    13: ["Franklin", "Johnston", "Wake"],
+    14: ["Edgecombe", "Greene", "Nash", "Pitt", "Wilson", "Wayne"],
+    15: ["Brunswick", "Columbus", "Duplin", "New Hanover", "Onslow", "Pender"],
+    16: ["Beaufort", "Carteret", "Craven", "Dare", "Hyde", "Jones", "Pamlico", "Tyrrell",
+         "Washington", "Lenoir"],
+}
+
 
 def _normalize(county_name: str) -> str:
     """Normalize a CMS county name ('Travis County') to a lookup key ('travis')."""
@@ -218,6 +297,10 @@ _STATE_COUNTY_TO_AREA: dict[str, dict[str, int]] = {
     "MS": _build_crosswalk(_MS_AREA_COUNTIES, 82, "MS"),
     "SC": _build_crosswalk(_SC_AREA_COUNTIES, 46, "SC"),
     "UT": _build_crosswalk(_UT_AREA_COUNTIES, 29, "UT"),
+    "LA": _build_crosswalk(_LA_AREA_COUNTIES, 64, "LA"),
+    "OK": _build_crosswalk(_OK_AREA_COUNTIES, 77, "OK"),
+    "TN": _build_crosswalk(_TN_AREA_COUNTIES, 95, "TN"),
+    "NC": _build_crosswalk(_NC_AREA_COUNTIES, 100, "NC"),
 }
 
 

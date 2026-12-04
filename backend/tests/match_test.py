@@ -267,6 +267,46 @@ STATE_HOUSEHOLDS: dict[str, list[dict]] = {
         {"label": "Columbus 4-kid family", "zip": "43201",
          "members": [Member(45), Member(43), Member(16), Member(14), Member(10), Member(6)]},
     ],
+    # MI rating-area gate: 16 areas (mi-gra). Confirmed federal-platform live.
+    "MI": [
+        {"label": "Detroit single 40", "zip": "48201", "members": [Member(40)]},
+        {"label": "Grand Rapids couple 55+52", "zip": "49503", "members": [Member(55), Member(52)]},
+        {"label": "Saginaw family 42/40/10/8", "zip": "48602",
+         "members": [Member(42), Member(40), Member(10), Member(8)]},
+        {"label": "Detroit single 30 tobacco", "zip": "48226", "members": [Member(30, tobacco=True)]},
+        {"label": "Grand Rapids 4-kid family", "zip": "49503",
+         "members": [Member(45), Member(43), Member(16), Member(14), Member(10), Member(6)]},
+    ],
+    # WI rating-area gate: 16 areas (wi-gra). Confirmed federal-platform live.
+    "WI": [
+        {"label": "Milwaukee single 40", "zip": "53202", "members": [Member(40)]},
+        {"label": "Madison couple 55+52", "zip": "53703", "members": [Member(55), Member(52)]},
+        {"label": "Green Bay family 42/40/10/8", "zip": "54301",
+         "members": [Member(42), Member(40), Member(10), Member(8)]},
+        {"label": "La Crosse single 30 tobacco", "zip": "54601", "members": [Member(30, tobacco=True)]},
+        {"label": "Milwaukee 4-kid family", "zip": "53202",
+         "members": [Member(45), Member(43), Member(16), Member(14), Member(10), Member(6)]},
+    ],
+    # MT rating-area gate: 4 areas (mt-gra). Confirmed federal-platform live.
+    "MT": [
+        {"label": "Billings single 40", "zip": "59102", "members": [Member(40)]},
+        {"label": "Missoula couple 55+52", "zip": "59801", "members": [Member(55), Member(52)]},
+        {"label": "Helena family 42/40/10/8", "zip": "59601",
+         "members": [Member(42), Member(40), Member(10), Member(8)]},
+        {"label": "Billings single 30 tobacco", "zip": "59102", "members": [Member(30, tobacco=True)]},
+        {"label": "Missoula 4-kid family", "zip": "59801",
+         "members": [Member(45), Member(43), Member(16), Member(14), Member(10), Member(6)]},
+    ],
+    # WV rating-area gate: 11 areas (wv-gra). Confirmed federal-platform live.
+    "WV": [
+        {"label": "Charleston single 40", "zip": "25301", "members": [Member(40)]},
+        {"label": "Morgantown couple 55+52", "zip": "26501", "members": [Member(55), Member(52)]},
+        {"label": "Parkersburg family 42/40/10/8", "zip": "26101",
+         "members": [Member(42), Member(40), Member(10), Member(8)]},
+        {"label": "Martinsburg single 30 tobacco", "zip": "25401", "members": [Member(30, tobacco=True)]},
+        {"label": "Charleston 4-kid family", "zip": "25301",
+         "members": [Member(45), Member(43), Member(16), Member(14), Member(10), Member(6)]},
+    ],
 }
 
 # Every state we've told app/data/zip_lookup.py STATE_MARKETPLACES runs its

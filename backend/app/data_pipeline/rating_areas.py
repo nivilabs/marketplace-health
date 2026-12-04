@@ -414,6 +414,84 @@ _OH_AREA_COUNTIES: dict[int, list[str]] = {
     17: ["Hocking", "Athens", "Washington", "Meigs"],
 }
 
+# Michigan: 16 rating areas. Source: CMS CCIIO "Michigan Geographic
+# Rating Areas" (mi-gra). Confirmed federal-platform live.
+_MI_AREA_COUNTIES: dict[int, list[str]] = {
+    1: ["Monroe", "Wayne"],
+    2: ["Macomb", "Oakland"],
+    3: ["St. Clair"],
+    4: ["Lenawee", "Washtenaw", "Livingston"],
+    5: ["Lapeer", "Genesee", "Shiawassee"],
+    6: ["Huron", "Sanilac", "Tuscola"],
+    7: ["Clinton", "Eaton", "Hillsdale", "Ingham", "Jackson"],
+    8: ["Arenac", "Gratiot", "Saginaw", "Bay"],
+    9: ["Berrien", "St. Joseph", "Cass", "Van Buren"],
+    10: ["Branch", "Calhoun", "Kalamazoo"],
+    11: ["Allegan", "Barry"],
+    12: ["Ionia", "Kent", "Lake", "Mason", "Mecosta", "Montcalm", "Muskegon", "Newaygo", "Oceana",
+         "Osceola", "Ottawa"],
+    13: ["Gladwin", "Clare", "Isabella", "Midland"],
+    14: ["Antrim", "Benzie", "Charlevoix", "Emmet", "Grand Traverse", "Manistee", "Kalkaska",
+         "Missaukee", "Wexford", "Leelanau"],
+    15: ["Alcona", "Alpena", "Cheboygan", "Chippewa", "Crawford", "Iosco", "Mackinac", "Montmorency",
+         "Ogemaw", "Oscoda", "Otsego", "Presque Isle", "Roscommon"],
+    16: ["Alger", "Baraga", "Delta", "Dickinson", "Gogebic", "Houghton", "Iron", "Keweenaw", "Luce",
+         "Marquette", "Menominee", "Ontonagon", "Schoolcraft"],
+}
+
+# Wisconsin: 16 rating areas. Source: CMS CCIIO "Wisconsin Geographic
+# Rating Areas" (wi-gra). Confirmed federal-platform live.
+_WI_AREA_COUNTIES: dict[int, list[str]] = {
+    1: ["Milwaukee"],
+    2: ["Dane"],
+    3: ["Polk", "St. Croix", "Pierce"],
+    4: ["Dunn", "Pepin", "Chippewa", "Eau Claire"],
+    5: ["Douglas", "Bayfield", "Ashland", "Burnett", "Washburn", "Sawyer"],
+    6: ["Buffalo", "Trempealeau", "Jackson", "La Crosse", "Monroe"],
+    7: ["Vernon", "Crawford", "Grant", "Iowa", "LaFayette"],
+    8: ["Barron", "Rusk", "Price", "Taylor", "Clark"],
+    9: ["Racine", "Kenosha"],
+    10: ["Lincoln", "Marathon", "Wood", "Portage"],
+    11: ["Waupaca", "Outagamie", "Waushara", "Winnebago", "Calumet", "Fond du Lac", "Sheboygan",
+         "Dodge"],
+    12: ["Washington", "Ozaukee", "Waukesha"],
+    13: ["Iron", "Vilas", "Oneida", "Forest", "Florence", "Langlade"],
+    14: ["Green", "Rock", "Walworth", "Jefferson", "Columbia"],
+    15: ["Juneau", "Adams", "Marquette", "Green Lake", "Richland", "Sauk"],
+    16: ["Marinette", "Oconto", "Menominee", "Shawano", "Brown", "Manitowoc", "Kewaunee", "Door"],
+}
+
+# Montana: 4 rating areas. Source: CMS CCIIO "Montana Geographic Rating
+# Areas" (mt-gra). Confirmed federal-platform live.
+_MT_AREA_COUNTIES: dict[int, list[str]] = {
+    1: ["Carbon", "Musselshell", "Stillwater", "Sweet Grass", "Yellowstone"],
+    2: ["Broadwater", "Cascade", "Chouteau", "Deer Lodge", "Gallatin", "Jefferson", "Judith Basin",
+        "Lewis and Clark", "Silver Bow", "Teton"],
+    3: ["Flathead", "Lake", "Missoula"],
+    4: ["Beaverhead", "Big Horn", "Blaine", "Carter", "Custer", "Daniels", "Dawson", "Fallon",
+        "Fergus", "Garfield", "Glacier", "Golden Valley", "Granite", "Hill", "Liberty", "Lincoln",
+        "Madison", "McCone", "Meagher", "Mineral", "Park", "Petroleum", "Phillips", "Pondera",
+        "Powder River", "Powell", "Prairie", "Ravalli", "Richland", "Roosevelt", "Rosebud",
+        "Sanders", "Sheridan", "Toole", "Treasure", "Valley", "Wheatland", "Wibaux"],
+}
+
+# West Virginia: 11 rating areas. Source: CMS CCIIO "West Virginia
+# Geographic Rating Areas" (wv-gra). Confirmed federal-platform live.
+_WV_AREA_COUNTIES: dict[int, list[str]] = {
+    1: ["Braxton", "Calhoun", "Clay", "Fayette", "Greenbrier", "Nicholas", "Roane"],
+    2: ["Kanawha"],
+    3: ["Boone", "Lincoln", "Logan", "McDowell", "Mingo", "Wyoming"],
+    4: ["Mercer", "Monroe", "Raleigh", "Summers"],
+    5: ["Cabell", "Mason", "Putnam", "Wayne"],
+    6: ["Berkeley", "Jefferson"],
+    7: ["Grant", "Hampshire", "Hardy", "Mineral", "Morgan", "Pendleton"],
+    8: ["Doddridge", "Gilmer", "Lewis", "Marion", "Monongalia", "Wetzel"],
+    9: ["Barbour", "Harrison", "Pocahontas", "Preston", "Randolph", "Taylor", "Tucker", "Upshur",
+        "Webster"],
+    10: ["Jackson", "Pleasants", "Ritchie", "Tyler", "Wirt", "Wood"],
+    11: ["Brooke", "Hancock", "Marshall", "Ohio"],
+}
+
 
 def _normalize(county_name: str) -> str:
     """Normalize a CMS county name ('Travis County') to a lookup key ('travis').
@@ -467,6 +545,10 @@ _STATE_COUNTY_TO_AREA: dict[str, dict[str, int]] = {
     "IN": _build_crosswalk(_IN_AREA_COUNTIES, 92, "IN"),
     "IA": _build_crosswalk(_IA_AREA_COUNTIES, 99, "IA"),
     "OH": _build_crosswalk(_OH_AREA_COUNTIES, 88, "OH"),
+    "MI": _build_crosswalk(_MI_AREA_COUNTIES, 83, "MI"),
+    "WI": _build_crosswalk(_WI_AREA_COUNTIES, 72, "WI"),
+    "MT": _build_crosswalk(_MT_AREA_COUNTIES, 56, "MT"),
+    "WV": _build_crosswalk(_WV_AREA_COUNTIES, 55, "WV"),
 }
 
 

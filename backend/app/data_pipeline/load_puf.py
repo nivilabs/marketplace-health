@@ -30,6 +30,8 @@ import time
 import urllib.request
 import zipfile
 
+from app.data_pipeline import zip_county
+
 PUF_BASE = "https://download.cms.gov/marketplace-puf"
 DEFAULT_PLAN_YEAR = 2027
 DEFAULT_STATES = ["TX"]
@@ -136,6 +138,13 @@ def _create_schema(conn: sqlite3.Connection) -> None:
             PRIMARY KEY (standard_component_id, benefit_name)
         );
         CREATE INDEX idx_benefits_scid ON benefits(standard_component_id);
+
+        CREATE TABLE zip_county (
+            zip TEXT PRIMARY KEY,
+            state TEXT,
+            county_name TEXT,
+            county_fips TEXT
+        );
         """
     )
 
@@ -320,6 +329,10 @@ def build_database(out_path: str, states=None, plan_year=DEFAULT_PLAN_YEAR) -> d
         n_benefits = _load_benefits(conn, benefits_zip, states_set)
         print(f"  {n_benefits} benefit rows", flush=True)
 
+        print("Loading ZIP -> county crosswalk...", flush=True)
+        n_zips = zip_county.load_zip_county(conn)
+        print(f"  {n_zips} ZIP rows", flush=True)
+
         meta = {
             "plan_year": str(plan_year),
             "states": ",".join(sorted(states_set)),
@@ -327,6 +340,7 @@ def build_database(out_path: str, states=None, plan_year=DEFAULT_PLAN_YEAR) -> d
             "plan_rows": str(n_plans),
             "rate_rows": str(n_rates),
             "benefit_rows": str(n_benefits),
+            "zip_rows": str(n_zips),
         }
         conn.executemany("INSERT INTO meta VALUES (?,?)", list(meta.items()))
         conn.commit()

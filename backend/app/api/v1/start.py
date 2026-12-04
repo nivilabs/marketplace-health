@@ -10,6 +10,7 @@ from app.data.zip_lookup import (
     STATE_MARKETPLACES,
     STATE_NAMES,
 )
+from app.data_pipeline import store, zip_county
 
 router = APIRouter()
 
@@ -57,18 +58,35 @@ def get_links() -> LinksResponse:
 
 @router.get("/start", response_model=StartResponse)
 async def get_start(zip: str = Query(..., pattern=r"^\d{5}$")) -> StartResponse:
-    # CMS /counties/by/zip is authoritative for state + county FIPS.
-    try:
-        raw = await get_cms_client().get(f"/counties/by/zip/{zip}")
-    except httpx.HTTPError:
-        raise HTTPException(status_code=502, detail="ZIP lookup is unavailable right now.")
+    # ZIP -> county: local Census crosswalk first (keyless — this is the very
+    # first screen in the app, so it can't depend on a CMS key that may have
+    # lapsed), falling back to the live CMS lookup only if a ZIP somehow isn't
+    # in our table. The local table holds one county per ZIP (the one with
+    # the most of that ZIP's land area) rather than every county a split ZIP
+    # touches, which is enough for state detection and rating-area lookup.
+    local = None
+    if store.db_exists():
+        conn = store.connect()
+        try:
+            local = zip_county.lookup_zip(conn, zip)
+        finally:
+            conn.close()
 
-    counties = raw.get("counties") if isinstance(raw, dict) else None
-    if not counties:
-        raise HTTPException(status_code=404, detail="ZIP code not recognized")
+    if local:
+        counties = [{"name": local["county_name"], "fips": local["fips"]}]
+        state = local["state"]
+    else:
+        try:
+            raw = await get_cms_client().get(f"/counties/by/zip/{zip}")
+        except httpx.HTTPError:
+            raise HTTPException(status_code=502, detail="ZIP lookup is unavailable right now.")
 
-    # A ZIP's counties are all in the same state, so the first gives the state.
-    state = counties[0].get("state", "")
+        counties = raw.get("counties") if isinstance(raw, dict) else None
+        if not counties:
+            raise HTTPException(status_code=404, detail="ZIP code not recognized")
+
+        # A ZIP's counties are all in the same state, so the first gives the state.
+        state = counties[0].get("state", "")
     exchange = STATE_MARKETPLACES.get(state)
     uses_healthcare_gov = exchange is None
 

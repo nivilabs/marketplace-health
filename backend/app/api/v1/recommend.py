@@ -9,7 +9,7 @@ from pydantic import BaseModel
 
 from app.cms.client import get_cms_client
 from app.cms.plan_search import coverage_sets, covered_combined, drug_ingredient_rxcuis
-from app.data_pipeline import store
+from app.data_pipeline import store, zip_county
 from app.data_pipeline.premiums import Member
 from app.data_pipeline.ranking import Prefs, ScoredPlan, Weights, pick_top3, rank
 from app.data_pipeline.rating_areas import rating_area_for_county
@@ -218,16 +218,30 @@ async def recommend(req: RecommendRequest) -> RecommendResponse:
     if not req.members:
         raise HTTPException(status_code=422, detail="At least one household member is required.")
 
-    # ZIP -> county (CMS, cached) -> rating area.
+    # ZIP -> county: local Census crosswalk first (keyless, no CMS dependency
+    # on the core pricing path — this request would otherwise fail the moment
+    # the CMS API key lapses), falling back to the live CMS lookup only if a
+    # ZIP somehow isn't in our table.
+    local = None
+    local_conn = store.connect()
     try:
-        raw = await get_cms_client().get(f"/counties/by/zip/{req.zip}")
-    except httpx.HTTPError:
-        raise HTTPException(status_code=502, detail="ZIP lookup is unavailable right now.")
-    counties = raw.get("counties") if isinstance(raw, dict) else None
-    if not counties:
-        raise HTTPException(status_code=404, detail="ZIP code not recognized.")
-    county = counties[0]  # TODO: a ZIP can span counties/areas — may prompt the user later
-    state = county.get("state", "")
+        local = zip_county.lookup_zip(local_conn, req.zip)
+    finally:
+        local_conn.close()
+
+    if local:
+        county = {"name": local["county_name"], "fips": local["fips"]}
+        state = local["state"]
+    else:
+        try:
+            raw = await get_cms_client().get(f"/counties/by/zip/{req.zip}")
+        except httpx.HTTPError:
+            raise HTTPException(status_code=502, detail="ZIP lookup is unavailable right now.")
+        counties = raw.get("counties") if isinstance(raw, dict) else None
+        if not counties:
+            raise HTTPException(status_code=404, detail="ZIP code not recognized.")
+        county = counties[0]  # TODO: a ZIP can span counties/areas — may prompt the user later
+        state = county.get("state", "")
     rating_area = rating_area_for_county(state, county.get("name", ""))
     if rating_area is None:
         raise HTTPException(

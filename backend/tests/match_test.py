@@ -1,21 +1,31 @@
-"""5-household match-test: our local PUF premiums vs HealthCare.gov Window Shop.
+"""State match-test gate: our local PUF premiums vs HealthCare.gov Window Shop,
+plus a lighter check for SBM states we deliberately don't price locally.
 
 Window Shop is powered by the CMS POST /plans/search API, which returns the
-authoritative per-plan `premium` (full), `deductibles[]` and `moops[]`. This
-script, for each test household, asks CMS for those figures and compares them
-against what OUR engine computes from the local PUF SQLite — the design doc's
-"definition of done" gate (docs/design.md).
+authoritative per-plan `premium` (full), `deductibles[]` and `moops[]`. For
+each HealthCare.gov (federal-platform) state, this script asks CMS for those
+figures per made-up household and compares them against what OUR engine
+computes from the local PUF SQLite — the design doc's "definition of done"
+gate (docs/design.md).
+
+Some states (GA, and generally any CA/NY-style state) run their own exchange
+and are intentionally out of the local pricing pipeline (CLAUDE.md: state-run
+marketplaces link out). For those, instead of a premium match we verify CMS
+itself confirms the state isn't on the federal platform, and that our app
+classifies it as a link-out rather than claiming it's launched.
 
 Households are made-up (CLAUDE.md: no real/personal test data). Each is
 tagged with its state so a new state's gate can be run in isolation; add a
-state's households to STATE_HOUSEHOLDS below when widening coverage (see
-automation/run_match_test.py for the one-command wrapper that builds the DB
-and runs this against a chosen set of states).
+state's households to STATE_HOUSEHOLDS (federal-platform/priced states) or
+SBM_STATES (confirmed state-run exchanges) below when widening coverage —
+see automation/run_match_test.py for the one-command wrapper that builds the
+DB and runs this against a chosen set of states, then prints a per-state
+PASS/FAIL summary.
 
 Run directly:
   PLAN_DB_PATH=/path/to/planfinder.sqlite \
   CMS_API_KEY=... \
-  MATCH_TEST_STATES=TX,FL \
+  MATCH_TEST_STATES=TX,FL,GA \
   python -m tests.match_test            # (from backend/)
 """
 
@@ -23,10 +33,12 @@ import json
 import os
 import sqlite3
 import sys
+import urllib.error
 import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from app.data.zip_lookup import LAUNCHED_STATES, STATE_MARKETPLACES  # noqa: E402
 from app.data_pipeline.premiums import Member, gross_premium  # noqa: E402
 from app.data_pipeline.rating_areas import rating_area_for_county  # noqa: E402
 
@@ -34,10 +46,11 @@ CMS_BASE = "https://marketplace.api.healthcare.gov/api/v1"
 PLAN_YEAR = int(os.environ.get("PLAN_YEAR", "2027"))
 TOLERANCE = 1.0  # dollars; floating-point / rounding slack
 
-# Made-up households per state, each spanning the rules that matter: single,
-# couple, family, tobacco, and a 4-child family (exercises the 3-oldest-
-# children-under-21 cap). Add a new state's list here when it's ready to be
-# gated — automation/run_match_test.py picks these up automatically.
+# Made-up households per federal-platform state, each spanning the rules that
+# matter: single, couple, family, tobacco, and a 4-child family (exercises
+# the 3-oldest-children-under-21 cap). Add a new state's list here once its
+# rating-area crosswalk exists and it's confirmed to still be HealthCare.gov
+# (see SBM_STATES below for states that have moved off it).
 STATE_HOUSEHOLDS: dict[str, list[dict]] = {
     "TX": [
         {"label": "Austin single 40", "zip": "78701", "members": [Member(40)]},
@@ -60,18 +73,33 @@ STATE_HOUSEHOLDS: dict[str, list[dict]] = {
     ],
 }
 
+# Every state we've told app/data/zip_lookup.py STATE_MARKETPLACES runs its
+# own exchange gets a link-out check here instead of a premium match: no
+# local PUF data exists for them (they're off the federal platform), so
+# there's nothing to price — the gate is "does CMS agree, and does our own
+# routing data agree". sample_zip just needs to resolve to that state via
+# CMS /counties/by/zip (state's largest city, picked for CMS's own ZIP
+# crosswalk coverage, not population significance).
+SBM_SAMPLE_ZIP: dict[str, str] = {
+    "CA": "90012", "CO": "80202", "CT": "06103", "DC": "20001", "GA": "30303",
+    "ID": "83702", "KY": "40202", "ME": "04101", "MD": "21201", "MA": "02108",
+    "MN": "55401", "NV": "89101", "NJ": "07102", "NM": "87102", "NY": "10001",
+    "PA": "19102", "RI": "02903", "VT": "05401", "VA": "23219", "WA": "98101",
+}
 
-def _households() -> list[dict]:
-    """All households, or only those for MATCH_TEST_STATES (comma-separated) if set."""
+SBM_STATES = {s: STATE_MARKETPLACES[s].name for s in STATE_MARKETPLACES if s in SBM_SAMPLE_ZIP}
+
+ALL_STATES = sorted(set(STATE_HOUSEHOLDS) | set(SBM_STATES))
+
+
+def _states_to_run() -> list[str]:
+    """All known states, or only those in MATCH_TEST_STATES (comma-separated) if set."""
     wanted = os.environ.get("MATCH_TEST_STATES")
-    states = [s.strip().upper() for s in wanted.split(",")] if wanted else list(STATE_HOUSEHOLDS)
-    unknown = [s for s in states if s not in STATE_HOUSEHOLDS]
+    states = [s.strip().upper() for s in wanted.split(",")] if wanted else ALL_STATES
+    unknown = [s for s in states if s not in ALL_STATES]
     if unknown:
-        sys.exit(f"No test households defined for: {', '.join(unknown)}")
-    out = []
-    for s in states:
-        out.extend(STATE_HOUSEHOLDS[s])
-    return out
+        sys.exit(f"No gate defined for: {', '.join(unknown)}")
+    return states
 
 
 def _api_key() -> str:
@@ -142,58 +170,6 @@ def _cms_individual_amount(items: list[dict]) -> float | None:
     return min(amounts) if amounts else None
 
 
-def run() -> int:
-    key = _api_key()
-    db_path = os.environ.get("PLAN_DB_PATH")
-    if not db_path or not os.path.exists(db_path):
-        sys.exit("Set PLAN_DB_PATH to the built planfinder.sqlite.")
-    conn = sqlite3.connect(db_path)
-    conn.row_factory = sqlite3.Row
-
-    grand_total = grand_match = 0
-    worst: list[tuple] = []
-
-    for hh in _households():
-        county = cms_county(hh["zip"], key)
-        area = rating_area_for_county(county["state"], county["name"])
-        place = {"countyfips": county["fips"], "state": county["state"], "zipcode": hh["zip"]}
-        cms = cms_plans(place, hh["members"], key)
-
-        compared = matched = skipped = 0
-        diffs = []
-        for scid, plan in cms.items():
-            cms_prem = plan.get("premium")
-            ours = gross_premium(conn, scid, area, hh["members"])
-            if cms_prem is None or ours is None:
-                skipped += 1
-                continue
-            compared += 1
-            delta = round(ours - cms_prem, 2)
-            if abs(delta) <= TOLERANCE:
-                matched += 1
-            else:
-                diffs.append((abs(delta), scid, plan.get("name", "")[:32], ours, cms_prem))
-
-        # Deductible/MOOP spot-check on the cheapest-id plan we both priced.
-        ded_note = _check_cost_sharing(conn, cms, hh["members"], area)
-
-        grand_total += compared
-        grand_match += matched
-        diffs.sort(reverse=True)
-        worst.extend(diffs[:3])
-        pct = (matched / compared * 100) if compared else 0
-        print(f"\n{hh['label']}  ({county['name']}, {area})")
-        print(f"  premium: {matched}/{compared} match within ${TOLERANCE:.0f}  ({pct:.1f}%)   skipped {skipped}")
-        print(f"  cost-sharing: {ded_note}")
-        for dlt, scid, name, ours, cp in diffs[:3]:
-            print(f"    off ${dlt:.2f}: {scid} {name}  ours {ours} vs CMS {cp}")
-
-    conn.close()
-    pct = (grand_match / grand_total * 100) if grand_total else 0
-    print(f"\n==== OVERALL: {grand_match}/{grand_total} plan premiums match within ${TOLERANCE:.0f} ({pct:.1f}%) ====")
-    return 0 if grand_match == grand_total else 1
-
-
 def _check_cost_sharing(conn, cms: dict, members: list[Member], area: str) -> str:
     """Compare our deductible/MOOP to CMS for a few plans both sides priced."""
     checked = ded_ok = moop_ok = 0
@@ -217,6 +193,119 @@ def _check_cost_sharing(conn, cms: dict, members: list[Member], area: str) -> st
         elif cms_moop is not None and row["moop_individual"] is not None:
             print(f"    MOOP MISMATCH {scid}: ours {row['moop_individual']} vs CMS {cms_moop}")
     return f"{ded_ok}/{checked} deductibles, {moop_ok}/{checked} MOOPs match"
+
+
+def _run_priced_state(conn, state: str, key: str) -> tuple[bool, str]:
+    """Premium/cost-sharing match-test for one federal-platform state."""
+    state_total = state_match = 0
+    for hh in STATE_HOUSEHOLDS[state]:
+        county = cms_county(hh["zip"], key)
+        area = rating_area_for_county(county["state"], county["name"])
+        place = {"countyfips": county["fips"], "state": county["state"], "zipcode": hh["zip"]}
+        cms = cms_plans(place, hh["members"], key)
+
+        compared = matched = skipped = 0
+        diffs = []
+        for scid, plan in cms.items():
+            cms_prem = plan.get("premium")
+            ours = gross_premium(conn, scid, area, hh["members"])
+            if cms_prem is None or ours is None:
+                skipped += 1
+                continue
+            compared += 1
+            delta = round(ours - cms_prem, 2)
+            if abs(delta) <= TOLERANCE:
+                matched += 1
+            else:
+                diffs.append((abs(delta), scid, plan.get("name", "")[:32], ours, cms_prem))
+
+        ded_note = _check_cost_sharing(conn, cms, hh["members"], area)
+
+        state_total += compared
+        state_match += matched
+        diffs.sort(reverse=True)
+        pct = (matched / compared * 100) if compared else 0
+        print(f"\n{hh['label']}  ({county['name']}, {area})")
+        print(f"  premium: {matched}/{compared} match within ${TOLERANCE:.0f}  ({pct:.1f}%)   skipped {skipped}")
+        print(f"  cost-sharing: {ded_note}")
+        for dlt, scid, name, ours, cp in diffs[:3]:
+            print(f"    off ${dlt:.2f}: {scid} {name}  ours {ours} vs CMS {cp}")
+
+    passed = state_total > 0 and state_match == state_total
+    detail = f"{state_match}/{state_total} premiums matched" if state_total else "no comparable plans"
+    return passed, detail
+
+
+def _run_sbm_state(state: str, key: str) -> tuple[bool, str]:
+    """Verify a state we don't price locally: CMS confirms it's off the federal
+    platform, and our app's own routing data agrees (link-out, not launched)."""
+    name = SBM_STATES[state]
+    sample_zip = SBM_SAMPLE_ZIP[state]
+    reasons = []
+
+    county = cms_county(sample_zip, key)
+    if county["state"] != state:
+        reasons.append(f"sample ZIP {sample_zip} resolved to {county['state']}, not {state}")
+
+    place = {"countyfips": county["fips"], "state": state, "zipcode": sample_zip}
+    body = {
+        "household": {"income": 60000, "people": [{"age": 40, "aptc_eligible": True, "uses_tobacco": False}]},
+        "market": "Individual", "place": place, "year": PLAN_YEAR, "offset": 0, "limit": 10,
+    }
+    try:
+        _post(f"{CMS_BASE}/plans/search?apikey={key}", body)
+        reasons.append("CMS /plans/search accepted this state — it may be back on the federal platform")
+    except urllib.error.HTTPError as e:
+        msg = e.read().decode(errors="replace")
+        if "not a valid marketplace state" not in msg:
+            reasons.append(f"CMS rejected it, but not for the expected reason: {msg[:200]}")
+
+    if state in LAUNCHED_STATES:
+        reasons.append("state is in LAUNCHED_STATES (should be link-out only)")
+
+    if state not in STATE_MARKETPLACES:
+        reasons.append("missing from STATE_MARKETPLACES — /v1/start wouldn't link out")
+
+    print(f"\n{state} ({name}): link-out check")
+    if reasons:
+        for r in reasons:
+            print(f"    {r}")
+        return False, "; ".join(reasons)
+    print(f"    not supported by Federal Exchange - confirmed by CMS; app routes to {name}, not launched")
+    return True, f"not supported by Federal Exchange, links out to {name}"
+
+
+def run() -> int:
+    key = _api_key()
+    states = _states_to_run()
+    priced = [s for s in states if s in STATE_HOUSEHOLDS]
+    sbm = [s for s in states if s in SBM_STATES]
+
+    results: dict[str, tuple[bool, str]] = {}
+
+    if priced:
+        db_path = os.environ.get("PLAN_DB_PATH")
+        if not db_path or not os.path.exists(db_path):
+            sys.exit("Set PLAN_DB_PATH to the built planfinder.sqlite (needed for priced states).")
+        conn = sqlite3.connect(db_path)
+        conn.row_factory = sqlite3.Row
+        try:
+            for state in priced:
+                results[state] = _run_priced_state(conn, state, key)
+        finally:
+            conn.close()
+
+    for state in sbm:
+        results[state] = _run_sbm_state(state, key)
+
+    print("\n==== PER-STATE SUMMARY ====")
+    all_passed = True
+    for state in states:
+        passed, detail = results[state]
+        all_passed = all_passed and passed
+        print(f"  {state}: {'PASS' if passed else 'FAIL'}  ({detail})")
+
+    return 0 if all_passed else 1
 
 
 if __name__ == "__main__":

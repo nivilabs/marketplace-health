@@ -1,14 +1,16 @@
 """One-command runner for the state match-test gate (backend/tests/match_test.py).
 
-Builds a scratch local PUF SQLite for the requested states, points
-match_test.py at it, runs it against live CMS Window Shop, then deletes the
-scratch DB. This is the gate a state must pass before it's added to
-app.data.zip_lookup.LAUNCHED_STATES and load_puf.DEFAULT_STATES.
+Builds a scratch local PUF SQLite for the requested federal-platform states,
+points match_test.py at it, and runs it against live CMS Window Shop. States
+that run their own exchange (match_test.SBM_STATES) have no PUF data to build
+— they get match_test's link-out check instead, no DB needed. Prints a
+per-state PASS/FAIL summary and deletes the scratch DB when done.
 
 Usage (from repo root):
-  python automation/run_match_test.py                 # all launched states
+  python automation/run_match_test.py                 # every known state
   python automation/run_match_test.py --states TX,FL
-  python automation/run_match_test.py --states GA      # gate a new state
+  python automation/run_match_test.py --states GA      # SBM link-out check only
+  python automation/run_match_test.py --states TX,GA   # mix of both kinds
 
 CMS_API_KEY is read from the environment, or from backend/.env /
 repo-root .env if not set (local-dev convenience; never commit that key).
@@ -44,21 +46,29 @@ def main() -> int:
     ap.add_argument("--plan-year", type=int, default=2027)
     args = ap.parse_args()
 
+    sys.path.insert(0, str(BACKEND_DIR))
+    from tests.match_test import ALL_STATES, STATE_HOUSEHOLDS  # noqa: E402
+
     if args.states:
         states = [s.strip().upper() for s in args.states.split(",")]
     else:
-        sys.path.insert(0, str(BACKEND_DIR))
-        from app.data.zip_lookup import LAUNCHED_STATES  # noqa: E402
-        states = sorted(LAUNCHED_STATES)
+        states = ALL_STATES
 
+    priced_states = [s for s in states if s in STATE_HOUSEHOLDS]
     cms_api_key = _load_cms_api_key()
+    base_env = {**os.environ, "CMS_API_KEY": cms_api_key, "MATCH_TEST_STATES": ",".join(states)}
+
+    if not priced_states:
+        print("No federal-platform states requested; running link-out checks only...\n")
+        result = subprocess.run([sys.executable, "-m", "tests.match_test"], cwd=BACKEND_DIR, env=base_env)
+        return result.returncode
 
     with tempfile.TemporaryDirectory() as tmp:
         db_path = Path(tmp) / "match_test.sqlite"
-        print(f"Building scratch DB for {','.join(states)}...")
+        print(f"Building scratch DB for {','.join(priced_states)}...")
         subprocess.run(
             [sys.executable, "-m", "app.data_pipeline.load_puf",
-             "--states", ",".join(states), "--plan-year", str(args.plan_year), "--out", str(db_path)],
+             "--states", ",".join(priced_states), "--plan-year", str(args.plan_year), "--out", str(db_path)],
             cwd=BACKEND_DIR, check=True,
         )
 
@@ -66,8 +76,7 @@ def main() -> int:
         result = subprocess.run(
             [sys.executable, "-m", "tests.match_test"],
             cwd=BACKEND_DIR,
-            env={**os.environ, "CMS_API_KEY": cms_api_key, "PLAN_DB_PATH": str(db_path),
-                 "MATCH_TEST_STATES": ",".join(states)},
+            env={**base_env, "PLAN_DB_PATH": str(db_path)},
         )
         return result.returncode
 

@@ -307,6 +307,48 @@ STATE_HOUSEHOLDS: dict[str, list[dict]] = {
         {"label": "Charleston 4-kid family", "zip": "25301",
          "members": [Member(45), Member(43), Member(16), Member(14), Member(10), Member(6)]},
     ],
+    # AK rating-area gate: rates by 3-digit ZIP prefix, not county (ak-gra)
+    # — the first non-county-based state. Confirmed federal-platform live.
+    "AK": [
+        {"label": "Anchorage single 40", "zip": "99501", "members": [Member(40)]},
+        {"label": "Fairbanks couple 55+52", "zip": "99701", "members": [Member(55), Member(52)]},
+        {"label": "Juneau family 42/40/10/8", "zip": "99801",
+         "members": [Member(42), Member(40), Member(10), Member(8)]},
+        {"label": "Ketchikan single 30 tobacco", "zip": "99901", "members": [Member(30, tobacco=True)]},
+        {"label": "Anchorage 4-kid family", "zip": "99515",
+         "members": [Member(45), Member(43), Member(16), Member(14), Member(10), Member(6)]},
+    ],
+    # HI rating-area gate: single statewide area (hi-gra). Confirmed
+    # federal-platform live.
+    "HI": [
+        {"label": "Honolulu single 40", "zip": "96813", "members": [Member(40)]},
+        {"label": "Hilo couple 55+52", "zip": "96720", "members": [Member(55), Member(52)]},
+        {"label": "Kihei family 42/40/10/8", "zip": "96753",
+         "members": [Member(42), Member(40), Member(10), Member(8)]},
+        {"label": "Honolulu single 30 tobacco", "zip": "96813", "members": [Member(30, tobacco=True)]},
+        {"label": "Hilo 4-kid family", "zip": "96720",
+         "members": [Member(45), Member(43), Member(16), Member(14), Member(10), Member(6)]},
+    ],
+    # ND rating-area gate: 4 areas (nd-gra). Confirmed federal-platform live.
+    "ND": [
+        {"label": "Bismarck single 40", "zip": "58501", "members": [Member(40)]},
+        {"label": "Fargo couple 55+52", "zip": "58102", "members": [Member(55), Member(52)]},
+        {"label": "Grand Forks family 42/40/10/8", "zip": "58203",
+         "members": [Member(42), Member(40), Member(10), Member(8)]},
+        {"label": "Bismarck single 30 tobacco", "zip": "58501", "members": [Member(30, tobacco=True)]},
+        {"label": "Fargo 4-kid family", "zip": "58102",
+         "members": [Member(45), Member(43), Member(16), Member(14), Member(10), Member(6)]},
+    ],
+    # SD rating-area gate: 4 areas (sd-gra). Confirmed federal-platform live.
+    "SD": [
+        {"label": "Aberdeen single 40", "zip": "57401", "members": [Member(40)]},
+        {"label": "Pierre couple 55+52", "zip": "57501", "members": [Member(55), Member(52)]},
+        {"label": "Rapid City family 42/40/10/8", "zip": "57701",
+         "members": [Member(42), Member(40), Member(10), Member(8)]},
+        {"label": "Aberdeen single 30 tobacco", "zip": "57401", "members": [Member(30, tobacco=True)]},
+        {"label": "Pierre 4-kid family", "zip": "57501",
+         "members": [Member(45), Member(43), Member(16), Member(14), Member(10), Member(6)]},
+    ],
 }
 
 # Every state we've told app/data/zip_lookup.py STATE_MARKETPLACES runs its
@@ -320,7 +362,7 @@ SBM_SAMPLE_ZIP: dict[str, str] = {
     "CA": "90012", "CO": "80202", "CT": "06103", "DC": "20001", "GA": "30303",
     "ID": "83702", "IL": "60601", "KY": "40202", "ME": "04101", "MD": "21201", "MA": "02108",
     "MN": "55401", "NV": "89101", "NJ": "07102", "NM": "87102", "NY": "10001",
-    "PA": "19102", "RI": "02903", "VT": "05401", "VA": "23219", "WA": "98101",
+    "OR": "97201", "PA": "19102", "RI": "02903", "VT": "05401", "VA": "23219", "WA": "98101",
 }
 
 SBM_STATES = {s: STATE_MARKETPLACES[s].name for s in STATE_MARKETPLACES if s in SBM_SAMPLE_ZIP}
@@ -462,7 +504,7 @@ def _run_priced_state(conn, state: str, key: str) -> tuple[bool, str]:
     state_total = state_match = 0
     for hh in STATE_HOUSEHOLDS[state]:
         county = cms_county(hh["zip"], key)
-        area = rating_area_for_county(county["state"], county["name"])
+        area = rating_area_for_county(county["state"], county["name"], hh["zip"])
         place = {"countyfips": county["fips"], "state": county["state"], "zipcode": hh["zip"]}
         cms = cms_plans(place, hh["members"], key)
 

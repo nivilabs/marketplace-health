@@ -492,6 +492,43 @@ _WV_AREA_COUNTIES: dict[int, list[str]] = {
     11: ["Brooke", "Hancock", "Marshall", "Ohio"],
 }
 
+# Hawaii: single statewide rating area, all 5 counties. Source: CMS
+# CCIIO "Hawaii Geographic Rating Areas" (hi-gra). Confirmed
+# federal-platform live.
+_HI_AREA_COUNTIES: dict[int, list[str]] = {
+    1: ["Honolulu", "Hawaii", "Maui", "Kalawao", "Kauai"],
+}
+
+# North Dakota: 4 rating areas. Source: CMS CCIIO "North Dakota
+# Geographic Rating Areas" (nd-gra). "Traill" is the official county
+# spelling (the CCIIO extraction had "Trail", missing a letter).
+# Confirmed federal-platform live.
+_ND_AREA_COUNTIES: dict[int, list[str]] = {
+    1: ["Burleigh", "Morton"],
+    2: ["Cass"],
+    3: ["Grand Forks"],
+    4: ["Adams", "Barnes", "Benson", "Billings", "Bottineau", "Bowman", "Burke", "Cavalier",
+        "Dickey", "Divide", "Dunn", "Eddy", "Emmons", "Foster", "Golden Valley", "Grant", "Griggs",
+        "Hettinger", "Kidder", "LaMoure", "Logan", "McHenry", "McIntosh", "McKenzie", "McLean",
+        "Mercer", "Mountrail", "Nelson", "Oliver", "Pembina", "Pierce", "Ramsey", "Ransom",
+        "Renville", "Richland", "Rolette", "Sargent", "Sheridan", "Sioux", "Slope", "Stark",
+        "Steele", "Stutsman", "Towner", "Traill", "Walsh", "Ward", "Wells", "Williams"],
+}
+
+# South Dakota: 4 rating areas. Source: CMS CCIIO "South Dakota
+# Geographic Rating Areas" (sd-gra). Confirmed federal-platform live.
+_SD_AREA_COUNTIES: dict[int, list[str]] = {
+    1: ["Harding", "Butte", "Perkins", "Ziebach", "Haakon", "Jackson", "Bennett", "Oglala Lakota",
+        "Fall River", "Custer", "Pennington", "Lawrence", "Meade", "Jones", "Mellette", "Todd"],
+    2: ["Lake", "Moody", "McCook", "Minnehaha", "Turner", "Lincoln", "Clay", "Union"],
+    3: ["Corson", "Dewey", "Campbell", "Walworth", "Potter", "McPherson", "Edmunds", "Faulk",
+        "Brown", "Spink", "Marshall", "Roberts", "Day", "Grant", "Codington", "Clark", "Hamlin",
+        "Deuel", "Brookings", "Kingsbury", "Beadle"],
+    4: ["Stanley", "Lyman", "Tripp", "Gregory", "Sully", "Hughes", "Hyde", "Hand", "Buffalo",
+        "Jerauld", "Sanborn", "Miner", "Brule", "Aurora", "Davison", "Hanson", "Douglas",
+        "Charles Mix", "Hutchinson", "Bon Homme", "Yankton"],
+}
+
 
 def _normalize(county_name: str) -> str:
     """Normalize a CMS county name ('Travis County') to a lookup key ('travis').
@@ -549,12 +586,30 @@ _STATE_COUNTY_TO_AREA: dict[str, dict[str, int]] = {
     "WI": _build_crosswalk(_WI_AREA_COUNTIES, 72, "WI"),
     "MT": _build_crosswalk(_MT_AREA_COUNTIES, 56, "MT"),
     "WV": _build_crosswalk(_WV_AREA_COUNTIES, 55, "WV"),
+    "HI": _build_crosswalk(_HI_AREA_COUNTIES, 5, "HI"),
+    "ND": _build_crosswalk(_ND_AREA_COUNTIES, 53, "ND"),
+    "SD": _build_crosswalk(_SD_AREA_COUNTIES, 66, "SD"),
 }
 
 
-def rating_area_for_county(state: str, county_name: str) -> str | None:
+#  Alaska rates by 3-digit ZIP prefix, not county (CMS CCIIO "Alaska
+# Geographic Rating Areas", ak-gra) — the one state so far that isn't
+# county-based. Confirmed against the live 2027 Rate PUF (exactly
+# "Rating Area 1/2/3", same label format as every county-based state).
+_AK_ZIP3_TO_AREA: dict[str, int] = {"995": 1, "996": 2, "997": 2, "998": 3, "999": 3}
+
+
+def rating_area_for_county(state: str, county_name: str, zip_code: str | None = None) -> str | None:
     """Return the Rate-PUF rating-area label (e.g. 'Rating Area 10') for a
-    county, or None if the state isn't loaded yet."""
+    county, or None if the state isn't loaded yet.
+
+    `zip_code` is only used for ZIP3-rated states (currently just AK) —
+    every other state ignores it and rates by county_name as usual.
+    """
+    if state == "AK":
+        area = _AK_ZIP3_TO_AREA.get((zip_code or "")[:3])
+        return f"Rating Area {area}" if area else None
+
     crosswalk = _STATE_COUNTY_TO_AREA.get(state)
     if crosswalk is None:
         return None

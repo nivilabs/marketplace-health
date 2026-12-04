@@ -51,6 +51,10 @@ _PROBE_PLACE: dict[str, tuple[str, str]] = {
     "WI": ("55079", "53202"),  # Milwaukee
     "MT": ("30111", "59102"),  # Yellowstone
     "WV": ("54039", "25301"),  # Kanawha
+    "AK": ("02020", "99501"),  # Anchorage
+    "HI": ("15003", "96813"),  # Honolulu
+    "ND": ("38015", "58501"),  # Burleigh
+    "SD": ("46013", "57401"),  # Brown
 }
 
 

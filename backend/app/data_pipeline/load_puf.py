@@ -36,7 +36,7 @@ PUF_BASE = "https://download.cms.gov/marketplace-puf"
 DEFAULT_PLAN_YEAR = 2027
 DEFAULT_STATES = [
     "TX", "FL", "AZ", "WY", "DE", "NH", "AL", "MS", "SC", "UT", "LA", "OK", "TN", "NC",
-    "KS", "NE", "MO", "AR", "IN", "IA", "OH", "MI", "WI", "MT", "WV",
+    "KS", "NE", "MO", "AR", "IN", "IA", "OH", "MI", "WI", "MT", "WV", "AK", "HI", "ND", "SD",
 ]
 
 # csv field-size: some PUF columns (URLs, descriptions) are long.

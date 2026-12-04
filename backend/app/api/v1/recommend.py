@@ -245,7 +245,7 @@ async def recommend(req: RecommendRequest) -> RecommendResponse:
             raise HTTPException(status_code=404, detail="ZIP code not recognized.")
         county = counties[0]  # TODO: a ZIP can span counties/areas — may prompt the user later
         state = county.get("state", "")
-    rating_area = rating_area_for_county(state, county.get("name", ""))
+    rating_area = rating_area_for_county(state, county.get("name", ""), req.zip)
     if rating_area is None:
         raise HTTPException(
             status_code=400,

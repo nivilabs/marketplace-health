@@ -50,6 +50,7 @@ STATE_MARKETPLACES: dict[str, StateMarketplace] = {
     "NJ": StateMarketplace("Get Covered NJ", "https://www.nj.gov/getcoverednj"),
     "NM": StateMarketplace("beWellnm", "https://www.bewellnm.com"),
     "NY": StateMarketplace("NY State of Health", "https://nystateofhealth.ny.gov"),
+    "OR": StateMarketplace("Explore Health", "https://www.explorehealthor.gov"),
     "PA": StateMarketplace("Pennie", "https://www.pennie.com"),
     "RI": StateMarketplace("HealthSource RI", "https://healthsourceri.com"),
     "VT": StateMarketplace("Vermont Health Connect", "https://portal.healthconnect.vermont.gov"),
@@ -66,5 +67,5 @@ MEDICAID_CONTACTS_URL = "https://www.medicaid.gov/about-us/where-can-people-get-
 # states pass ZIP validation too, but plan data only exists for launched ones.
 LAUNCHED_STATES = {
     "TX", "FL", "AZ", "WY", "DE", "NH", "AL", "MS", "SC", "UT", "LA", "OK", "TN", "NC",
-    "KS", "NE", "MO", "AR", "IN", "IA", "OH", "MI", "WI", "MT", "WV",
+    "KS", "NE", "MO", "AR", "IN", "IA", "OH", "MI", "WI", "MT", "WV", "AK", "HI", "ND", "SD",
 }

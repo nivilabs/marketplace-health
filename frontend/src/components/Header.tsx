@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom"
+import nivilabsLogo from "../assets/brand/nivilabs-logo-badge.svg"
 import ClearDataButton from "./ClearDataButton"
 import HamburgerMenu from "./HamburgerMenu"
 import ServerStatus from "./ServerStatus"
@@ -20,6 +21,17 @@ export default function Header() {
           <ThemeToggle />
           <HamburgerMenu />
         </div>
+      </div>
+      <div className="mx-auto flex max-w-2xl items-center gap-1.5 px-4 pb-2 text-xs text-ink-muted">
+        <span>Powered by</span>
+        <a
+          href="https://nivilabs.ai"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center hover:opacity-80"
+        >
+          <img src={nivilabsLogo} alt="Nivi Labs" className="h-4 w-auto rounded-sm" />
+        </a>
       </div>
     </header>
   )

@@ -9,47 +9,51 @@
 #  This is the SINGLE place to update Azure resource names, subscription,
 #  tenant, and URLs. No script should hardcode these values directly.
 #
-#  Same subscription/resource group/ACR/environment as calendar-ocr — this
-#  project's Container App (planfinder-api) is a separate service inside
-#  that shared infrastructure, not a separate Azure footprint.
+#  Nothing here is hardcoded — this repo is public, and every value below is
+#  specific to one deployment's own Azure account/resources. Set the
+#  corresponding env vars (see .env.example) in your shell before running
+#  any az_*.ps1 script; this file just reads them into the $AZ_* names the
+#  other scripts use.
 # ══════════════════════════════════════════════════════════════════════════════
 
-# ── Subscription & Tenant ─────────────────────────────────────────────────────
-# Not hardcoded — this repo is public, and these two IDs are specific to
-# this project's own Azure account. Set them in your shell (or in the
-# repo-root .env, which these az_*.ps1 scripts don't auto-load — export
-# them yourself) before running any az_*.ps1 script: see .env.example.
 $AZ_SUBSCRIPTION_ID = $env:AZURE_SUBSCRIPTION_ID
 $AZ_TENANT_ID       = $env:AZURE_TENANT_ID
-if (-not $AZ_SUBSCRIPTION_ID -or -not $AZ_TENANT_ID) {
-    Write-Host "  ✗ Set AZURE_SUBSCRIPTION_ID and AZURE_TENANT_ID (see .env.example) before running this script." -ForegroundColor Red
+$AZ_RESOURCE_GROUP  = $env:RESOURCE_GROUP
+$AZ_ACR_NAME        = $env:ACR_NAME
+$AZ_ACR_SERVER      = $env:ACR_SERVER
+$AZ_ENV_NAME        = $env:CONTAINERAPP_ENV
+$AZ_KEYVAULT_URL    = $env:AZURE_KEYVAULT_URL
+$AZ_APP_NAME        = if ($env:APP_NAME) { $env:APP_NAME } else { "planfinder-api" }
+$AZ_IMAGE_NAME      = $AZ_APP_NAME
+$AZ_LOCATION        = if ($env:AZURE_LOCATION) { $env:AZURE_LOCATION } else { "eastus" }
+# Health URL is this app's own public endpoint (shown in README/STATUS.md
+# already, not sensitive) — defaults to the production deploy, override via
+# env if you're checking a different one.
+$AZ_HEALTH_URL      = if ($env:HEALTH_URL) { $env:HEALTH_URL } else { "https://planfinder-api.icyfield-2a04cd4a.eastus.azurecontainerapps.io" }
+$AZ_KEYVAULT_NAME   = if ($AZ_KEYVAULT_URL) { ([uri]$AZ_KEYVAULT_URL).Host.Split('.')[0] } else { $null }
+
+$_missing = @()
+foreach ($pair in @(
+    @("AZURE_SUBSCRIPTION_ID", $AZ_SUBSCRIPTION_ID),
+    @("AZURE_TENANT_ID", $AZ_TENANT_ID),
+    @("RESOURCE_GROUP", $AZ_RESOURCE_GROUP),
+    @("ACR_NAME", $AZ_ACR_NAME),
+    @("ACR_SERVER", $AZ_ACR_SERVER),
+    @("AZURE_KEYVAULT_URL", $AZ_KEYVAULT_URL)
+)) {
+    if (-not $pair[1]) { $_missing += $pair[0] }
+}
+if ($_missing.Count -gt 0) {
+    Write-Host "  ✗ Missing env vars (see .env.example): $($_missing -join ', ')" -ForegroundColor Red
     exit 1
 }
 
-# ── Resource Group & Location ─────────────────────────────────────────────────
-$AZ_RESOURCE_GROUP  = "nivilabs-ocr-rg"
-$AZ_LOCATION        = "eastus"
-
-# ── Container Registry ────────────────────────────────────────────────────────
-$AZ_ACR_NAME        = "nividockeracr"
-$AZ_ACR_SERVER      = "nividockeracr.azurecr.io"
-
-# ── Container App ─────────────────────────────────────────────────────────────
-$AZ_APP_NAME        = "planfinder-api"
-$AZ_IMAGE_NAME      = "planfinder-api"
-$AZ_ENV_NAME        = "nivilabs-ocr-env"
-$AZ_HEALTH_URL      = "https://planfinder-api.icyfield-2a04cd4a.eastus.azurecontainerapps.io"
-
-# ── Key Vault ──────────────────────────────────────────────────────────────────
-$AZ_KEYVAULT_NAME   = "nivilabs-ocr-kv"
-$AZ_KEYVAULT_URL    = "https://nivilabs-ocr-kv.vault.azure.net/"
-
 # ── Enforce correct subscription ──────────────────────────────────────────────
-# Silently switch to nivilabs subscription on every script run.
-# Prevents accidental deploys to the wrong (e.g. personal) Azure account.
+# Switch to the configured subscription on every script run, so a script
+# doesn't silently run against whatever subscription `az login` left active.
 $_current = az account show --query id -o tsv 2>$null
 if ($_current -ne $AZ_SUBSCRIPTION_ID) {
-    Write-Host "  ⚙ Switching to nivilabs subscription ($AZ_SUBSCRIPTION_ID)..." -ForegroundColor DarkGray
+    Write-Host "  ⚙ Switching subscription ($AZ_SUBSCRIPTION_ID)..." -ForegroundColor DarkGray
     az account set --subscription $AZ_SUBSCRIPTION_ID
     if ($LASTEXITCODE -ne 0) {
         Write-Host "  ✗ Failed to switch subscription. Run: az login --tenant $AZ_TENANT_ID" -ForegroundColor Red

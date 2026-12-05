@@ -1,22 +1,16 @@
 name: Backend Deploy → Azure Container Apps
 
-# Cloud twin of calendar-ocr's backend_deploy.yml: builds in ACR (no Docker
-# needed locally), rolls the Container App to the new image, health-gates.
+# Builds in ACR (no Docker needed locally), rolls the Container App to the
+# new image, health-gates. Manual (workflow_dispatch) for now.
 #
-# Manual (workflow_dispatch) for now, same as calendar-ocr.
-#
-# Auth: OIDC federated credential on Entra app "nivi-github-deploy" — reuses
-# the same CI identity calendar-ocr's deploy uses, with ADDITIONAL federated
-# credentials trusting repo:nivilabs/marketplace-health:ref:refs/heads/master
-# (plus a numeric-ID "post-transfer" variant GitHub emits for a grace period
-# after the 2026-12-02 move from the nivilabs65 user to the nivilabs org),
-# and an ADDITIONAL Contributor role scoped to ONLY this project's Container
-# App (its access to calendarscan-api/ACR is untouched). No stored Azure
-# CLIENT secret — OIDC only — but the tenant/subscription/client IDs
-# themselves are repo secrets (AZURE_CLIENT_ID / AZURE_TENANT_ID /
-# AZURE_SUBSCRIPTION_ID) rather than hardcoded here, so this repo can be
-# public without publishing which Azure tenant/subscription this project
-# runs in. Set them once: Settings -> Secrets and variables -> Actions.
+# Auth: OIDC federated credential on an Entra app registration, trusting
+# repo:<owner>/<repo>:ref:refs/heads/master, with a Contributor role scoped
+# to ONLY this project's Container App. No stored Azure CLIENT secret — OIDC
+# only. The tenant/subscription/client IDs are repo secrets (AZURE_CLIENT_ID
+# / AZURE_TENANT_ID / AZURE_SUBSCRIPTION_ID), and the Azure resource names
+# below (ACR, resource group) are repo VARIABLES (not secret, just this
+# deployment's own config) — set both under Settings -> Secrets and
+# variables -> Actions, so none of this is hardcoded for a public repo.
 
 on:
   workflow_dispatch:
@@ -29,12 +23,12 @@ env:
   AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
   AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
   AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
-  ACR_NAME: nividockeracr
-  ACR_SERVER: nividockeracr.azurecr.io
+  ACR_NAME: ${{ vars.ACR_NAME }}
+  ACR_SERVER: ${{ vars.ACR_SERVER }}
   IMAGE_NAME: planfinder-api
   APP_NAME: planfinder-api
-  RESOURCE_GROUP: nivilabs-ocr-rg
-  HEALTH_URL: https://planfinder-api.icyfield-2a04cd4a.eastus.azurecontainerapps.io/health
+  RESOURCE_GROUP: ${{ vars.RESOURCE_GROUP }}
+  HEALTH_URL: ${{ vars.HEALTH_URL }}
 
 concurrency:
   group: backend-deploy

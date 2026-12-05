@@ -17,7 +17,7 @@ rating areas) are the real gate — validate per state before enabling.
 | --- | --- |
 | Frontend (Cloudflare Pages) | https://marketplace-health.pages.dev |
 | Backend (Azure Container Apps) | https://planfinder-api.icyfield-2a04cd4a.eastus.azurecontainerapps.io |
-| Repo | https://github.com/nivilabs/marketplace-health (private) |
+| Repo | https://github.com/nivilabs/marketplace-health |
 
 ## Done
 
@@ -40,12 +40,13 @@ rating areas) are the real gate — validate per state before enabling.
 - `POST /v1/plans/recommend` — prices all TX plans locally, coverage-checks must-keeps live (CMS), scores, returns Top 3/10 + per-plan doc URLs + enroll_url
 - `POST /v1/plans/compare` — up to 3 plans, SBC-style benefits grid + coverage status
 
-**Infra & ops** — shares calendar-ocr's Azure footprint (RG `nivilabs-ocr-rg`, env `nivilabs-ocr-env`, ACR `nividockeracr`, Key Vault `nivilabs-ocr-kv`); OIDC deploy via Entra app `nivi-github-deploy`.
+**Infra & ops** — shares an existing Azure footprint (resource group, Container Apps environment, ACR, Key Vault) with another project rather than a dedicated one of its own; names are kept out of this public repo — see `.env.example` and `docs/cms-api-key.md`. OIDC deploy via a dedicated Entra app registration.
 - `.github/workflows/web_deploy.yml` — frontend auto-deploy on push to `frontend/**`
 - `.github/workflows/backend_deploy.yml` — backend deploy (manual `workflow_dispatch`)
 - `.github/workflows/check_state_links.yml` — weekly state-marketplace link checker
 - `tools/az_*.ps1` — health check, enable/disable, log tail
 - gitleaks pre-commit hook; Dependabot on
+- Cloudflare Web Analytics enabled on the Pages project (2026-12-04) — cookieless hit counts, no user inputs logged, per CLAUDE.md's "no personal data" rule. Takes effect on the next deploy.
 
 ## CMS Marketplace API key — received & provisioned (2026-12-03)
 

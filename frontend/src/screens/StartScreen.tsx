@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react"
 import { useNavigate } from "react-router-dom"
+import Disclaimer from "../components/Disclaimer"
 import { fetchLinks, fetchStart, type LinksInfo } from "../lib/api"
 import { loadHousehold, saveHousehold } from "../lib/household"
 
@@ -217,10 +218,12 @@ export default function StartScreen() {
 
       {result?.kind === "not-launched" && (
         <p className="rounded-md bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200">
-          {result.state} uses HealthCare.gov, but this beta only covers Texas so far.
+          {result.state} uses HealthCare.gov, but we don't have its plan data loaded yet.
           More states are coming soon.
         </p>
       )}
+
+      <Disclaimer />
     </main>
   )
 }

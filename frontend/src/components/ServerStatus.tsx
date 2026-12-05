@@ -34,10 +34,13 @@ export default function ServerStatus() {
 
   return (
     <span
-      className="flex items-center gap-1.5 rounded-full border border-line px-2 py-1 text-xs text-ink-muted"
+      // Matches ClearDataButton's pill (same border/bg/shadow/padding/
+      // font-size/weight) so the two header controls read as one family
+      // instead of two different sizes/fonts sitting side by side.
+      className="flex items-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-surface px-3 py-2 text-sm font-medium text-ink-muted shadow-sm"
       title={`${LABEL[status]} · ${API_BASE_URL}`}
     >
-      <span className={`h-2 w-2 rounded-full ${DOT[status]}`} aria-hidden="true" />
+      <span className={`h-2 w-2 shrink-0 rounded-full ${DOT[status]}`} aria-hidden="true" />
       <span className="hidden sm:inline">{LABEL[status]}</span>
     </span>
   )

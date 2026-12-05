@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react"
 import { Link } from "react-router-dom"
+import Disclaimer from "../components/Disclaimer"
 import { fetchVersion } from "../lib/api"
 
 export default function AboutScreen() {
@@ -55,6 +56,11 @@ export default function AboutScreen() {
             Backend version {version.version} (built {version.build_date})
           </>
         )}
+      </section>
+
+      <section className="space-y-2">
+        <h2 className="font-display text-lg font-semibold">Disclaimer</h2>
+        <Disclaimer />
       </section>
     </main>
   )

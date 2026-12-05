@@ -15,8 +15,8 @@
 # ══════════════════════════════════════════════════════════════════════════════
 
 # ── Subscription & Tenant ─────────────────────────────────────────────────────
-$AZ_SUBSCRIPTION_ID = "REDACTED-SUBSCRIPTION-ID"   # kmr@nivilabs.ai
-$AZ_TENANT_ID       = "REDACTED-TENANT-ID"   # kmrnivilabs.onmicrosoft.com
+$AZ_SUBSCRIPTION_ID = "REDACTED-SUBSCRIPTION-ID"
+$AZ_TENANT_ID       = "REDACTED-TENANT-ID"
 
 # ── Resource Group & Location ─────────────────────────────────────────────────
 $AZ_RESOURCE_GROUP  = "nivilabs-ocr-rg"
@@ -38,7 +38,7 @@ $AZ_KEYVAULT_URL    = "https://nivilabs-ocr-kv.vault.azure.net/"
 
 # ── Enforce correct subscription ──────────────────────────────────────────────
 # Silently switch to nivilabs subscription on every script run.
-# Prevents accidental deploys to personal (rao.k.madhu@gmail.com) account.
+# Prevents accidental deploys to the wrong (e.g. personal) Azure account.
 $_current = az account show --query id -o tsv 2>$null
 if ($_current -ne $AZ_SUBSCRIPTION_ID) {
     Write-Host "  ⚙ Switching to nivilabs subscription ($AZ_SUBSCRIPTION_ID)..." -ForegroundColor DarkGray
@@ -47,9 +47,9 @@ if ($_current -ne $AZ_SUBSCRIPTION_ID) {
         Write-Host "  ✗ Failed to switch subscription. Run: az login --tenant $AZ_TENANT_ID" -ForegroundColor Red
         exit 1
     }
-    Write-Host "  ✓ Subscription set to kmr@nivilabs.ai" -ForegroundColor DarkGray
+    Write-Host "  ✓ Subscription set to $AZ_SUBSCRIPTION_ID" -ForegroundColor DarkGray
 } else {
-    Write-Host "  ✓ Already on nivilabs subscription : $AZ_SUBSCRIPTION_ID associated with kmr@nivilabs.ai" -ForegroundColor DarkGray
+    Write-Host "  ✓ Already on the correct subscription : $AZ_SUBSCRIPTION_ID" -ForegroundColor DarkGray
 }
 
 ## Take care of warnings about unused variables

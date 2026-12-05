@@ -259,13 +259,13 @@ export type CompareResult =
   | { ok: true; data: CompareResponse }
   | { ok: false; status: number; message: string }
 
-export async function fetchCompare(planIds: string[]): Promise<CompareResult> {
+export async function fetchCompare(planIds: string[], state: string): Promise<CompareResult> {
   let response: Response
   try {
     response = await fetch(`${API_BASE_URL}/v1/plans/compare`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ plan_ids: planIds }),
+      body: JSON.stringify({ plan_ids: planIds, state }),
     })
   } catch {
     return { ok: false, status: 0, message: "We couldn't reach the server. Please try again." }

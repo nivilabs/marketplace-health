@@ -216,8 +216,6 @@ def _coverage_top3(
 
 @router.post("/plans/recommend", response_model=RecommendResponse)
 async def recommend(req: RecommendRequest) -> RecommendResponse:
-    if not store.db_exists():
-        raise HTTPException(status_code=503, detail="Plan data is still loading. Try again shortly.")
     if not req.members:
         raise HTTPException(status_code=422, detail="At least one household member is required.")
 
@@ -226,11 +224,12 @@ async def recommend(req: RecommendRequest) -> RecommendResponse:
     # the CMS API key lapses), falling back to the live CMS lookup only if a
     # ZIP somehow isn't in our table.
     local = None
-    local_conn = store.connect()
-    try:
-        local = zip_county.lookup_zip(local_conn, req.zip)
-    finally:
-        local_conn.close()
+    if store.zip_lookup_exists():
+        local_conn = store.connect_zip_lookup()
+        try:
+            local = zip_county.lookup_zip(local_conn, req.zip)
+        finally:
+            local_conn.close()
 
     if local:
         county = {"name": local["county_name"], "fips": local["fips"]}
@@ -251,6 +250,10 @@ async def recommend(req: RecommendRequest) -> RecommendResponse:
             status_code=400,
             detail=f"Plan pricing isn't available for {county.get('name', 'this area')} yet (Texas only for now).",
         )
+    # Each state has its own plan DB now (see store.py) — it can be mid-build
+    # even when other states are long since ready.
+    if not store.db_exists(state):
+        raise HTTPException(status_code=503, detail="Plan data is still loading. Try again shortly.")
 
     w = req.weights or WeightsIn()
     prefs = Prefs(
@@ -265,7 +268,7 @@ async def recommend(req: RecommendRequest) -> RecommendResponse:
     )
     members = [Member(age=m.age, tobacco=m.tobacco) for m in req.members]
 
-    conn = store.connect()
+    conn = store.connect(state)
     try:
         ranked, removed = rank(
             conn, state, rating_area, members, req.monthly_aptc, prefs, county.get("fips")
@@ -276,7 +279,7 @@ async def recommend(req: RecommendRequest) -> RecommendResponse:
     if not ranked:
         raise HTTPException(status_code=404, detail="No plans found for this area.")
 
-    year = (store.meta() or {}).get("plan_year", "2027")
+    year = str(store.PLAN_YEAR)
     npis = [d.code for d in req.doctors if d.code]
     rxcuis = [m.code for m in req.medicines if m.code]
 

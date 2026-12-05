@@ -22,6 +22,10 @@ class CompareRequest(BaseModel):
     # Variant-level plan ids (as returned in PlanOut.plan_id). The 14-char
     # standard component id is the prefix before the "-NN" variant suffix.
     plan_ids: list[str]
+    # Each state has its own plan DB now (see store.py) — plan ids alone
+    # don't say which file to look in, so the caller sends the state from
+    # the RecommendResponse these plans came from.
+    state: str
 
 
 class BenefitRow(BaseModel):
@@ -74,7 +78,7 @@ def _display(copay: str | None, coinsurance: str | None, covered: str | None) ->
 
 @router.post("/plans/compare", response_model=CompareResponse)
 def compare(req: CompareRequest) -> CompareResponse:
-    if not store.db_exists():
+    if not store.db_exists(req.state):
         raise HTTPException(status_code=503, detail="Plan data is still loading. Try again shortly.")
     ids = list(dict.fromkeys(req.plan_ids))  # de-dupe, keep order
     if not 2 <= len(ids) <= MAX_PLANS:
@@ -84,7 +88,7 @@ def compare(req: CompareRequest) -> CompareResponse:
     ordered = sorted(SBC_BENEFITS.items(), key=lambda kv: kv[1][1])
     benefit_rows = [BenefitRow(name=n, label=label) for n, (label, _o) in ordered]
 
-    conn = store.connect()
+    conn = store.connect(req.state)
     try:
         plans: list[PlanCompare] = []
         for pid in ids:

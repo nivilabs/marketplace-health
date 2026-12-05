@@ -236,13 +236,18 @@ def _variant_priority(plan_id: str) -> int:
     return {"01": 2, "00": 1}.get(suffix, 0)
 
 
-def _load_benefits(conn: sqlite3.Connection, zip_bytes: bytes, states: set[str]) -> int:
+def _load_benefits(conns: dict[str, sqlite3.Connection], zip_bytes: bytes) -> dict[str, int]:
     """Load per-plan cost-sharing for the curated SBC benefit set, keyed by the
-    standard (non-CSR) plan variant."""
-    # (scid, benefit) -> (variant_priority, copay, coins, covered)
-    best: dict[tuple[str, str], tuple[int, str | None, str | None, str | None]] = {}
+    standard (non-CSR) plan variant. `conns` maps each state we care about to
+    its target connection — several states can point at the SAME connection
+    (one combined DB, what the match-test harness still builds) or each at
+    its own file (one DB per state, what production serves); this function
+    doesn't know or care which, it just writes each row to conns[state]."""
+    # (state, scid, benefit) -> (variant_priority, copay, coins, covered)
+    best: dict[tuple[str, str, str], tuple[int, str | None, str | None, str | None]] = {}
     for r in _rows_from_zip(zip_bytes):
-        if r.get("StateCode") not in states:
+        state = r.get("StateCode")
+        if state not in conns:
             continue
         name = r.get("BenefitName")
         if name not in SBC_BENEFITS:
@@ -253,7 +258,7 @@ def _load_benefits(conn: sqlite3.Connection, zip_bytes: bytes, states: set[str])
         scid = r.get("StandardComponentId")
         if not scid:
             continue
-        key = (scid, name)
+        key = (state, scid, name)
         if key in best and best[key][0] >= prio:
             continue
         best[key] = (
@@ -263,25 +268,32 @@ def _load_benefits(conn: sqlite3.Connection, zip_bytes: bytes, states: set[str])
             r.get("IsCovered") or None,
         )
 
-    batch = [(scid, name, cp, ci, cov) for (scid, name), (_p, cp, ci, cov) in best.items()]
-    conn.executemany("INSERT OR REPLACE INTO benefits VALUES (?,?,?,?,?)", batch)
-    return len(batch)
+    counts: dict[str, int] = {s: 0 for s in conns}
+    batches: dict[str, list] = {s: [] for s in conns}
+    for (state, scid, name), (_p, cp, ci, cov) in best.items():
+        batches[state].append((scid, name, cp, ci, cov))
+    for state, batch in batches.items():
+        conns[state].executemany("INSERT OR REPLACE INTO benefits VALUES (?,?,?,?,?)", batch)
+        counts[state] = len(batch)
+    return counts
 
 
-def _load_plans(conn: sqlite3.Connection, zip_bytes: bytes, states: set[str]) -> int:
-    n = 0
-    batch = []
+def _load_plans(conns: dict[str, sqlite3.Connection], zip_bytes: bytes) -> dict[str, int]:
+    counts: dict[str, int] = {s: 0 for s in conns}
+    batches: dict[str, list] = {s: [] for s in conns}
+    sql = "INSERT OR REPLACE INTO plans VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"
     for r in _rows_from_zip(zip_bytes):
-        if r.get("StateCode") not in states:
+        state = r.get("StateCode")
+        if state not in conns:
             continue
         # Skip dental-only plans — out of scope.
         if (r.get("DentalOnlyPlan") or "").strip().lower() == "yes":
             continue
-        batch.append(
+        batches[state].append(
             (
                 r.get("PlanId") or r.get("StandardComponentId"),
                 r.get("StandardComponentId"),
-                r.get("StateCode"),
+                state,
                 r.get("IssuerId"),
                 r.get("IssuerMarketPlaceMarketingName"),
                 r.get("PlanMarketingName"),
@@ -301,51 +313,49 @@ def _load_plans(conn: sqlite3.Connection, zip_bytes: bytes, states: set[str]) ->
                 r.get("ServiceAreaId"),
             )
         )
-        if len(batch) >= 2000:
-            conn.executemany(
-                "INSERT OR REPLACE INTO plans VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", batch
-            )
-            n += len(batch)
-            batch = []
-    if batch:
-        conn.executemany(
-            "INSERT OR REPLACE INTO plans VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", batch
-        )
-        n += len(batch)
-    return n
+        counts[state] += 1
+        if len(batches[state]) >= 2000:
+            conns[state].executemany(sql, batches[state])
+            batches[state] = []
+    for state, batch in batches.items():
+        if batch:
+            conns[state].executemany(sql, batch)
+    return counts
 
 
-def _load_rates(conn: sqlite3.Connection, zip_bytes: bytes, states: set[str]) -> int:
-    n = 0
-    batch = []
+def _load_rates(conns: dict[str, sqlite3.Connection], zip_bytes: bytes) -> dict[str, int]:
+    counts: dict[str, int] = {s: 0 for s in conns}
+    batches: dict[str, list] = {s: [] for s in conns}
+    sql = "INSERT INTO rates VALUES (?,?,?,?,?,?)"
     for r in _rows_from_zip(zip_bytes):
-        if r.get("StateCode") not in states:
+        state = r.get("StateCode")
+        if state not in conns:
             continue
         # "Family Option" rows carry no per-age individual rate — skip.
         age = r.get("Age") or ""
         if age.lower().startswith("family"):
             continue
-        batch.append(
+        batches[state].append(
             (
                 r.get("PlanId"),  # Rate PUF PlanId == StandardComponentId
-                r.get("StateCode"),
+                state,
                 r.get("RatingAreaId"),
                 age,
                 _money(r.get("IndividualRate")),
                 _money(r.get("IndividualTobaccoRate")),
             )
         )
-        if len(batch) >= 5000:
-            conn.executemany("INSERT INTO rates VALUES (?,?,?,?,?,?)", batch)
-            n += len(batch)
-            batch = []
-    if batch:
-        conn.executemany("INSERT INTO rates VALUES (?,?,?,?,?,?)", batch)
-        n += len(batch)
-    return n
+        counts[state] += 1
+        if len(batches[state]) >= 5000:
+            conns[state].executemany(sql, batches[state])
+            batches[state] = []
+    for state, batch in batches.items():
+        if batch:
+            conns[state].executemany(sql, batch)
+    return counts
 
 
-def _load_service_areas(conn: sqlite3.Connection, zip_bytes: bytes, states: set[str]) -> int:
+def _load_service_areas(conns: dict[str, sqlite3.Connection], zip_bytes: bytes) -> dict[str, int]:
     """Which counties each issuer's product actually sells in.
 
     A ServiceAreaId is a geographic footprint, keyed by (issuer, state,
@@ -360,32 +370,49 @@ def _load_service_areas(conn: sqlite3.Connection, zip_bytes: bytes, states: set[
     INSERT OR IGNORE means the first row CMS files for an id wins if
     duplicates ever disagree. One (issuer_id, state, service_area_id) can
     span many county rows; a CoverEntireState=Yes row has none at all."""
-    n = 0
-    county_batch = []
+    counts: dict[str, int] = {s: 0 for s in conns}
+    county_batches: dict[str, list] = {s: [] for s in conns}
     for r in _rows_from_zip(zip_bytes):
         state = r.get("StateCode")
-        if state not in states:
+        if state not in conns:
             continue
         issuer_id = r.get("IssuerId")
         service_area_id = r.get("ServiceAreaId")
         entire_state = 1 if r.get("CoverEntireState") == "Yes" else 0
-        conn.execute(
+        conns[state].execute(
             "INSERT OR IGNORE INTO service_areas VALUES (?,?,?,?)",
             (issuer_id, state, service_area_id, entire_state),
         )
         county_fips = r.get("County")
         if not entire_state and county_fips:
-            county_batch.append((issuer_id, state, service_area_id, county_fips))
-            n += 1
-        if len(county_batch) >= 5000:
-            conn.executemany("INSERT INTO service_area_counties VALUES (?,?,?,?)", county_batch)
-            county_batch = []
-    if county_batch:
-        conn.executemany("INSERT INTO service_area_counties VALUES (?,?,?,?)", county_batch)
-    return n
+            county_batches[state].append((issuer_id, state, service_area_id, county_fips))
+            counts[state] += 1
+        if len(county_batches[state]) >= 5000:
+            conns[state].executemany("INSERT INTO service_area_counties VALUES (?,?,?,?)", county_batches[state])
+            county_batches[state] = []
+    for state, batch in county_batches.items():
+        if batch:
+            conns[state].executemany("INSERT INTO service_area_counties VALUES (?,?,?,?)", batch)
+    return counts
+
+
+def _publish(tmp_path: str, out_path: str) -> None:
+    """Copy the locally-built DB to a sibling temp ON the target filesystem,
+    then rename (same-FS, atomic). os.replace across filesystems (local
+    /tmp -> the /data Azure Files mount) would fail outright."""
+    out_dir = os.path.dirname(os.path.abspath(out_path)) or "."
+    os.makedirs(out_dir, exist_ok=True)
+    publish_tmp = os.path.join(out_dir, f".{os.path.basename(out_path)}.tmp")
+    shutil.copyfile(tmp_path, publish_tmp)
+    os.replace(publish_tmp, out_path)
 
 
 def build_database(out_path: str, states=None, plan_year=DEFAULT_PLAN_YEAR) -> dict:
+    """Build ONE combined SQLite covering all `states` — used by the
+    match-test harness (backend/tests/match_test.py), which already scopes
+    every query by state itself, so a shared file is fine there and lets it
+    gate several states in one build. Production uses build_state_databases
+    instead (one file per state, see its docstring for why)."""
     states_set = set(states or DEFAULT_STATES)
     started = time.time()
 
@@ -395,7 +422,6 @@ def build_database(out_path: str, states=None, plan_year=DEFAULT_PLAN_YEAR) -> d
     benefits_zip = _download(f"{PUF_BASE}/{plan_year}/benefits-and-cost-sharing-puf.zip")
     service_area_zip = _download(f"{PUF_BASE}/{plan_year}/service-area-puf.zip")
 
-    # Build to a local temp file (fast local disk), then move onto the share.
     tmp_fd, tmp_path = tempfile.mkstemp(suffix=".sqlite")
     os.close(tmp_fd)
     conn = sqlite3.connect(tmp_path)
@@ -404,20 +430,25 @@ def build_database(out_path: str, states=None, plan_year=DEFAULT_PLAN_YEAR) -> d
         conn.execute("PRAGMA synchronous=OFF")
         _create_schema(conn)
 
+        # Every state points at the SAME connection — the dict-of-connections
+        # loaders below don't know or care that they're "really" writing one
+        # combined file instead of N separate ones.
+        conns = {s: conn for s in states_set}
+
         print("Loading plans...", flush=True)
-        n_plans = _load_plans(conn, plan_attr_zip, states_set)
+        n_plans = sum(_load_plans(conns, plan_attr_zip).values())
         print(f"  {n_plans} plan rows", flush=True)
 
         print("Loading rates...", flush=True)
-        n_rates = _load_rates(conn, rate_zip, states_set)
+        n_rates = sum(_load_rates(conns, rate_zip).values())
         print(f"  {n_rates} rate rows", flush=True)
 
         print("Loading benefits...", flush=True)
-        n_benefits = _load_benefits(conn, benefits_zip, states_set)
+        n_benefits = sum(_load_benefits(conns, benefits_zip).values())
         print(f"  {n_benefits} benefit rows", flush=True)
 
         print("Loading service areas...", flush=True)
-        n_service_areas = _load_service_areas(conn, service_area_zip, states_set)
+        n_service_areas = sum(_load_service_areas(conns, service_area_zip).values())
         print(f"  {n_service_areas} service-area county rows", flush=True)
 
         print("Loading ZIP -> county crosswalk...", flush=True)
@@ -439,27 +470,150 @@ def build_database(out_path: str, states=None, plan_year=DEFAULT_PLAN_YEAR) -> d
     finally:
         conn.close()
 
-    # Publish atomically ON the target filesystem: copy the locally-built DB to
-    # a sibling temp on the target dir, then rename (same-FS, atomic). os.replace
-    # across filesystems (local /tmp -> the /data Azure Files mount) would fail.
-    out_dir = os.path.dirname(os.path.abspath(out_path)) or "."
-    os.makedirs(out_dir, exist_ok=True)
-    publish_tmp = os.path.join(out_dir, f".{os.path.basename(out_path)}.tmp")
-    shutil.copyfile(tmp_path, publish_tmp)
-    os.replace(publish_tmp, out_path)
+    _publish(tmp_path, out_path)
     os.remove(tmp_path)
     meta["seconds"] = round(time.time() - started, 1)
     print(f"Done in {meta['seconds']}s -> {out_path}", flush=True)
     return meta
 
 
+def build_state_databases(out_dir: str, states=None, plan_year=DEFAULT_PLAN_YEAR) -> dict[str, dict]:
+    """Build ONE SQLite file per state (planfinder_<XX>.sqlite in `out_dir`)
+    instead of one shared file for all of them.
+
+    Why: a combined DB is why the rating-area-label collision bug was even
+    possible (AZ/MI/OH/TX all have a "Rating Area 4" — see commit cf25b78)
+    — per-state files make that whole bug class structurally impossible,
+    not just query-filtered-around. It also means each request only opens
+    the one file it needs (smaller working set) and a state can go "ready"
+    for serving as soon as ITS file exists, without waiting on the other
+    28 states to finish building.
+
+    Still only ONE download + ONE pass per PUF — downloading/parsing is the
+    expensive part (not the per-state filtering), so this must not re-fetch
+    the ~100MB+ nationwide files once per state. Each loader call gets a
+    dict of {state: its own connection} and dispatches each row to the
+    right one in that single pass (same functions build_database() uses,
+    just with N distinct connections instead of every state sharing one)."""
+    states_set = set(states or DEFAULT_STATES)
+    started = time.time()
+
+    print(f"Downloading PUFs for plan year {plan_year}...", flush=True)
+    plan_attr_zip = _download(f"{PUF_BASE}/{plan_year}/plan-attributes-puf.zip")
+    rate_zip = _download(f"{PUF_BASE}/{plan_year}/rate-puf.zip")
+    benefits_zip = _download(f"{PUF_BASE}/{plan_year}/benefits-and-cost-sharing-puf.zip")
+    service_area_zip = _download(f"{PUF_BASE}/{plan_year}/service-area-puf.zip")
+
+    tmp_paths: dict[str, str] = {}
+    conns: dict[str, sqlite3.Connection] = {}
+    try:
+        for state in states_set:
+            tmp_fd, tmp_path = tempfile.mkstemp(suffix=f".{state}.sqlite")
+            os.close(tmp_fd)
+            tmp_paths[state] = tmp_path
+            conn = sqlite3.connect(tmp_path)
+            conn.execute("PRAGMA journal_mode=OFF")
+            conn.execute("PRAGMA synchronous=OFF")
+            _create_schema(conn)
+            conns[state] = conn
+
+        print(f"Loading plans for {len(states_set)} states...", flush=True)
+        plan_counts = _load_plans(conns, plan_attr_zip)
+
+        print("Loading rates...", flush=True)
+        rate_counts = _load_rates(conns, rate_zip)
+
+        print("Loading benefits...", flush=True)
+        benefit_counts = _load_benefits(conns, benefits_zip)
+
+        print("Loading service areas...", flush=True)
+        service_area_counts = _load_service_areas(conns, service_area_zip)
+
+        loaded_at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        results: dict[str, dict] = {}
+        for state, conn in conns.items():
+            meta = {
+                "plan_year": str(plan_year),
+                "states": state,
+                "loaded_at": loaded_at,
+                "plan_rows": str(plan_counts[state]),
+                "rate_rows": str(rate_counts[state]),
+                "benefit_rows": str(benefit_counts[state]),
+                "service_area_rows": str(service_area_counts[state]),
+            }
+            conn.executemany("INSERT INTO meta VALUES (?,?)", list(meta.items()))
+            conn.commit()
+            conn.close()
+            out_path = os.path.join(out_dir, f"planfinder_{state}.sqlite")
+            _publish(tmp_paths[state], out_path)
+            meta["seconds"] = round(time.time() - started, 1)
+            results[state] = meta
+            print(f"  {state}: {plan_counts[state]} plans, {rate_counts[state]} rates -> {out_path}", flush=True)
+    finally:
+        for conn in conns.values():
+            try:
+                conn.close()
+            except sqlite3.Error:
+                pass
+        for tmp_path in tmp_paths.values():
+            if os.path.exists(tmp_path):
+                os.remove(tmp_path)
+
+    print(f"Done in {round(time.time() - started, 1)}s -> {len(states_set)} state DBs in {out_dir}", flush=True)
+    return results
+
+
+def build_zip_lookup_database(out_path: str) -> dict:
+    """The ZIP -> county crosswalk, state-independent and shared across
+    every per-state DB — split out so per-state files don't each carry a
+    redundant full copy of all ~34k US ZIPs."""
+    started = time.time()
+    tmp_fd, tmp_path = tempfile.mkstemp(suffix=".sqlite")
+    os.close(tmp_fd)
+    conn = sqlite3.connect(tmp_path)
+    try:
+        conn.execute("PRAGMA journal_mode=OFF")
+        conn.execute("PRAGMA synchronous=OFF")
+        conn.executescript(
+            """
+            CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT);
+            CREATE TABLE zip_county (
+                zip TEXT PRIMARY KEY,
+                state TEXT,
+                county_name TEXT,
+                county_fips TEXT
+            );
+            """
+        )
+        n_zips = zip_county.load_zip_county(conn)
+        meta = {"loaded_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "zip_rows": str(n_zips)}
+        conn.executemany("INSERT INTO meta VALUES (?,?)", list(meta.items()))
+        conn.commit()
+    finally:
+        conn.close()
+    _publish(tmp_path, out_path)
+    os.remove(tmp_path)
+    meta["seconds"] = round(time.time() - started, 1)
+    print(f"Done in {meta['seconds']}s -> {out_path} ({n_zips} ZIPs)", flush=True)
+    return meta
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="Build plan-data SQLite from CMS PUFs.")
-    ap.add_argument("--out", required=True, help="Target SQLite path (e.g. /data/planfinder.sqlite)")
+    ap.add_argument("--out", help="Target SQLite path for a combined DB (e.g. /data/planfinder.sqlite)")
+    ap.add_argument("--out-dir", help="Target directory for one SQLite file per state")
     ap.add_argument("--states", default=",".join(DEFAULT_STATES), help="Comma-separated state codes")
     ap.add_argument("--plan-year", type=int, default=DEFAULT_PLAN_YEAR)
+    ap.add_argument("--zip-lookup-out", help="Build just the shared ZIP->county crosswalk DB at this path")
     args = ap.parse_args()
-    build_database(args.out, states=args.states.split(","), plan_year=args.plan_year)
+    if args.zip_lookup_out:
+        build_zip_lookup_database(args.zip_lookup_out)
+    elif args.out_dir:
+        build_state_databases(args.out_dir, states=args.states.split(","), plan_year=args.plan_year)
+    elif args.out:
+        build_database(args.out, states=args.states.split(","), plan_year=args.plan_year)
+    else:
+        ap.error("one of --out, --out-dir, --zip-lookup-out is required")
     return 0
 
 

@@ -258,11 +258,13 @@ function Top10({
   allPlans,
   doctors,
   medicines,
+  state,
 }: {
   top10: PlanOut[]
   allPlans: PlanOut[]
   doctors: CodedPick[]
   medicines: CodedPick[]
+  state: string
 }) {
   const [selected, setSelected] = useState<string[]>([])
   const [showAll, setShowAll] = useState(false)
@@ -322,7 +324,7 @@ function Top10({
 
   const runCompare = async () => {
     setCompare({ kind: "loading" })
-    const r = await fetchCompare(selected)
+    const r = await fetchCompare(selected, state)
     if (r.ok) {
       setCompare({ kind: "idle" })
       navigate("/compare", { state: { data: r.data, allPlans, doctors, medicines } })
@@ -647,6 +649,7 @@ export default function ResultsScreen() {
               allPlans={state.data.all_plans}
               doctors={state.data.doctors}
               medicines={state.data.medicines}
+              state={state.data.state}
             />
 
             <section className="grid gap-2 rounded-lg border border-line bg-accent-soft p-4">

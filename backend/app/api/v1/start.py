@@ -66,8 +66,8 @@ async def get_start(zip: str = Query(..., pattern=r"^\d{5}$")) -> StartResponse:
     # the most of that ZIP's land area) rather than every county a split ZIP
     # touches, which is enough for state detection and rating-area lookup.
     local = None
-    if store.db_exists():
-        conn = store.connect()
+    if store.zip_lookup_exists():
+        conn = store.connect_zip_lookup()
         try:
             local = zip_county.lookup_zip(conn, zip)
         finally:

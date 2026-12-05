@@ -61,7 +61,7 @@ def plans_sample(
 ) -> list[PlanSummary]:
     """Verification endpoint — proves plan data is queryable from SQLite.
     Returns standard (non-CSR-variant) plans for a state/metal."""
-    if not store.db_exists():
+    if not store.db_exists(state):
         raise HTTPException(status_code=503, detail="Plan data is still loading. Try again shortly.")
 
     sql = (
@@ -76,7 +76,7 @@ def plans_sample(
     sql += " ORDER BY deductible_individual LIMIT ?"
     params.append(limit)
 
-    conn = store.connect()
+    conn = store.connect(state)
     try:
         rows = conn.execute(sql, params).fetchall()
     finally:

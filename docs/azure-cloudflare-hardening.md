@@ -85,12 +85,30 @@ Cloudflare dashboard → zone → **Security → WAF → Rate limiting rules**
 (NOT the general "Create rule" button, which makes a different rule type) →
 **Create rule**.
 
-**Gotcha — no Hostname field on the free plan.** Rate Limiting Rules on
-Cloudflare's free tier don't expose a `Hostname` field for matching, even
-though it's a zone with multiple subdomains. Work around it with **URI
-Path** instead, scoped to whatever path prefix is unique to this API (e.g.
-`/v1/*`) — safe as long as your other subdomains in the same zone don't
-happen to serve the same path prefix (static Pages sites typically don't).
+**Gotcha — no Hostname field in the simple dropdown UI, but it exists via
+raw expression.** The guided "Field" dropdown in Rate Limiting Rules doesn't
+list `Hostname` on the free plan. But switching to the raw expression editor
+and writing `http.host eq "foo-api.nivilabs.ai"` directly works fine — the
+field exists, it's just not surfaced in the simplified builder. Prefer this
+over the `URI Path` workaround below when you can, since it's the more
+precise match.
+
+**Gotcha — the free plan caps the zone at ONE rate-limiting rule, total,
+across every project sharing that zone.** `nivilabs.ai` hosts both
+`planfinder-api` (this project) and `calendarscan-api` (Calendar-OCR) — they
+can't each have their own rule on free. **Current state (2026-12-05): the
+single rule `planfinder-api-rate-limit` is shared between both projects**,
+via an OR'd expression:
+```
+(http.request.uri.path wildcard "/v1/*") or (http.host eq "calendarscan-api.nivilabs.ai")
+```
+The `/v1/*` clause is this project's (routes are all under `/v1/...`,
+matched by path since `http.host` wasn't known to work when the rule was
+first built). The `http.host eq "calendarscan-api.nivilabs.ai"` clause is a
+placeholder added for Calendar-OCR — if it narrows that further, this rule
+changes too, and this doc (plus `docs/STATUS.md`) should be updated to
+match. This rule is genuinely co-owned between both repos — check the other
+project's docs before editing it.
 
 **Gotcha — no Managed Challenge action on the free plan either.** Only
 `Block` is available for the rate-limit action on free; Managed Challenge

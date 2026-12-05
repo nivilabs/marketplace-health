@@ -25,6 +25,34 @@ Current build status: [`docs/STATUS.md`](docs/STATUS.md).
 
 See the in-app Disclaimer (Start screen and About page) for the full wording.
 
+## Screenshots
+
+The full flow: pick what you're shopping for, enter your tax credit, add
+your family (ages, doctors, medicines — no names), set your cost
+preferences, then get a ranked Top 3 and Top 10. All data below is
+made-up test data, not a real household.
+
+**1. Start** — choose what you're shopping for
+![Start screen](docs/screenshots/01-start.png)
+
+**2. Tax credit** — enter the amount from your eligibility notice
+![Tax credit screen](docs/screenshots/02-tax-credit.png)
+
+**3. Family** — one row per person; no names, just age, tobacco use, and optional doctors/medicines
+![Family screen](docs/screenshots/03-family.png)
+
+**4. Preferences** — cost sliders, must-keep doctors/medicines, metal level, expected care use
+![Preferences screen](docs/screenshots/04-preferences.png)
+
+**5. Results — Top 3** — Best match, Lowest cost, and Best protection, each with a tooltip explaining how it's picked
+![Results: Top 3 cards](docs/screenshots/05-results-top3.png)
+
+**5. Results — Top 10** — sortable, filterable by insurance provider
+![Results: Top 10 table](docs/screenshots/06-results-table.png)
+
+**5. Results — ready to enroll** — links back to HealthCare.gov to finish
+![Results: enroll section](docs/screenshots/07-results-enroll.png)
+
 ## Architecture
 
 - **Frontend** — React + TypeScript + Vite + Tailwind, in `frontend/`.

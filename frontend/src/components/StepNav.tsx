@@ -16,7 +16,13 @@ export default function StepNav() {
   return (
     <nav
       aria-label="Steps"
-      className="hidden w-52 shrink-0 border-r border-line bg-surface p-4 md:block"
+      // Sticky + its own scroll region: without this, the nav was a normal
+      // block in the page's flex row, so on a long screen (e.g. Results
+      // with "show all" plans) the whole page scrolled together and the
+      // nav disappeared upward with it. top-16 clears the sticky header's
+      // height; max-h/overflow-y-auto lets the nav scroll on its own if it
+      // ever grows past the viewport, instead of pushing the page.
+      className="sticky top-16 hidden h-[calc(100vh-4rem)] w-52 shrink-0 self-start overflow-y-auto border-r border-line bg-surface p-4 md:block"
     >
       <ol className="space-y-1">
         {STEPS.map((s, i) => {

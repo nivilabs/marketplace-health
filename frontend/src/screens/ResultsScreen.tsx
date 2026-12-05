@@ -74,7 +74,18 @@ function matchesProvider(issuerName: string | null, query: string): boolean {
 // Small superscript "info" button next to a table header that opens a short
 // explanation on click — keyboard accessible (button + Escape-to-close),
 // closes on an outside click. Positioned so it doesn't widen the column.
-function InfoTip({ label, children }: { label: string; children: React.ReactNode }) {
+function InfoTip({
+  label,
+  children,
+  onAccent,
+}: {
+  label: string
+  children: React.ReactNode
+  // True when the trigger sits on a solid accent-colored background (e.g.
+  // the Top3 pick badges) rather than the page background — the muted
+  // style reads as near-invisible there, so it gets higher-contrast colors.
+  onAccent?: boolean
+}) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLSpanElement>(null)
 
@@ -101,14 +112,20 @@ function InfoTip({ label, children }: { label: string; children: React.ReactNode
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
         aria-label={`What does ${label} mean?`}
-        className="ml-0.5 inline-flex h-3.5 w-3.5 translate-y-[-0.3em] items-center justify-center rounded-full border border-ink-muted/50 text-[9px] font-semibold not-italic leading-none text-ink-muted hover:border-accent hover:text-accent"
+        className={`ml-0.5 inline-flex h-3.5 w-3.5 translate-y-[-0.3em] items-center justify-center rounded-full border text-[9px] font-semibold not-italic leading-none ${
+          onAccent
+            ? "border-accent-ink/60 text-accent-ink hover:border-accent-ink hover:bg-accent-ink/10"
+            : "border-ink-muted/50 text-ink-muted hover:border-accent hover:text-accent"
+        }`}
       >
         i
       </button>
       {open && (
         <div
           role="tooltip"
-          className="absolute right-0 top-full z-40 mt-1 w-64 rounded-md border border-line bg-canvas p-3 text-left text-xs font-normal normal-case tracking-normal text-ink shadow-lg"
+          className={`absolute top-full z-40 mt-1 w-64 rounded-md border border-line bg-canvas p-3 text-left text-xs font-normal normal-case tracking-normal text-ink shadow-lg ${
+            onAccent ? "left-0" : "right-0"
+          }`}
         >
           {children}
         </div>
@@ -121,6 +138,39 @@ const PICK_LABEL: Record<Top3Pick["pick"], string> = {
   best_match: "Best match",
   lowest_cost: "Lowest cost",
   best_protection: "Best protection",
+}
+
+const PICK_EXPLAIN: Record<Top3Pick["pick"], React.ReactNode> = {
+  best_match: (
+    <>
+      <p className="mb-1 font-semibold">What "Best match" means</p>
+      <p>
+        The plan with the highest overall Match score — the best balance of cost, how closely it fits your
+        deductible/OOP-max targets, and (if you listed any) how many of your nice-to-have doctors and medicines
+        it keeps.
+      </p>
+    </>
+  ),
+  lowest_cost: (
+    <>
+      <p className="mb-1 font-semibold">What "Lowest cost" means</p>
+      <p>
+        The plan with the lowest monthly premium after your tax credit, full stop — regardless of its deductible,
+        out-of-pocket max, or Match score. The cheapest month-to-month option, not necessarily the cheapest over a
+        year of actual care.
+      </p>
+    </>
+  ),
+  best_protection: (
+    <>
+      <p className="mb-1 font-semibold">What "Best protection" means</p>
+      <p>
+        Among plans tied for the lowest premium, the one with the lowest out-of-pocket max — your worst-case
+        yearly cost if you end up needing a lot of care. Picked for the smallest "what if things go wrong"
+        number, not the cheapest month-to-month premium.
+      </p>
+    </>
+  ),
 }
 
 function buildRequest(): { body: RecommendRequest | null; problem: string | null } {
@@ -212,8 +262,9 @@ function PlanCard({
   const p = pick.plan
   return (
     <div className="grid grid-rows-subgrid gap-2 rounded-lg border border-line bg-surface p-4 shadow-sm sm:row-span-8">
-      <span className="w-fit self-start rounded-full bg-accent px-2 py-0.5 text-xs font-medium text-accent-ink">
+      <span className="flex w-fit items-center self-start rounded-full bg-accent px-2 py-0.5 text-xs font-medium text-accent-ink">
         {PICK_LABEL[pick.pick]}
+        <InfoTip label={PICK_LABEL[pick.pick]} onAccent>{PICK_EXPLAIN[pick.pick]}</InfoTip>
       </span>
       <div className="self-start">
         {p.issuer_name && <div className="text-xs font-semibold uppercase tracking-wide text-accent">{p.issuer_name}</div>}
@@ -850,6 +901,13 @@ export default function ResultsScreen() {
               Information only. Not affiliated with HealthCare.gov or CMS. Plan brochures and documents
               are published by each insurer.
             </p>
+
+            <button
+              onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+              className="w-fit text-sm text-accent hover:underline"
+            >
+              ↑ Go to top
+            </button>
           </>
         )}
       </main>

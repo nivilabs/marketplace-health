@@ -346,13 +346,16 @@ async def recommend(req: RecommendRequest) -> RecommendResponse:
     else:
         top3_pairs = pick_top3(ranked)
 
-    # Plans we'll actually show (Top 10 + any Top-3 pick outside it). Same
-    # ScoredPlan objects back both views.
-    shown: dict[str, ScoredPlan] = {p.plan_id: p for p in ranked[:10]}
-    for _pid, _reason, p in top3_pairs:
-        shown[p.plan_id] = p
-
-    await _attach_docs(list(shown.values()), year)
+    # Fetch doc links (brochure/formulary/network) for EVERY ranked plan, not
+    # just the Top 10/3 — `all_plans` below already returns the full list for
+    # the frontend's "Show all N plans" toggle, so only eagerly fetching the
+    # first 10 left every other row's plan name a dead (non-clickable) link
+    # once a user expanded past Top 10. The CMS client underneath already
+    # throttles, 24h-caches per scid+year, and merges duplicate in-flight
+    # calls, so this is the same safe, bounded pattern the client was built
+    # for (see design.md "Handling the API rate limit") — just applied to
+    # the full ranked list instead of an artificial top-10 cutoff.
+    await _attach_docs(ranked, year)
 
     def out(p: ScoredPlan) -> PlanOut:
         return _to_out(p, cov_sets, npis, rxcuis)

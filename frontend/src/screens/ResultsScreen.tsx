@@ -9,7 +9,7 @@ import {
   type RecommendResponse,
   type Top3Pick,
 } from "../lib/api"
-import { loadHousehold } from "../lib/household"
+import { loadHousehold, personLabel, type Household } from "../lib/household"
 
 const money = (n: number) => `$${Math.round(n).toLocaleString()}`
 
@@ -517,6 +517,50 @@ function Top10({
   )
 }
 
+// A quick "what did I enter" recap at the top of Results — family size,
+// ages, ZIP, doctors, medicines — so the user can sanity-check their inputs
+// without paging back through every earlier screen. No names per CLAUDE.md
+// (ages + Parent/Child N labels only).
+function HouseholdSummary({ household }: { household: Household }) {
+  const people = household.people ?? []
+  const allDoctors = new Map<string, string>()
+  const allMedicines = new Map<string, string>()
+  for (const p of people) {
+    for (const d of p.doctors ?? []) if (d.name) allDoctors.set(d.code ?? d.name, d.name)
+    for (const m of p.medicines ?? []) if (m.name) allMedicines.set(m.code ?? m.name, m.name)
+  }
+
+  const rows: { label: string; value: string }[] = [
+    { label: "ZIP code", value: household.zip ?? "—" },
+    { label: "Family size", value: `${people.length} ${people.length === 1 ? "person" : "people"}` },
+    {
+      label: "Ages",
+      value: people.length
+        ? people.map((p) => `${personLabel(people, p)}: ${p.age ?? "—"}`).join(" · ")
+        : "—",
+    },
+    { label: "Doctors", value: allDoctors.size ? [...allDoctors.values()].join(", ") : "None entered" },
+    { label: "Medicines", value: allMedicines.size ? [...allMedicines.values()].join(", ") : "None entered" },
+  ]
+
+  return (
+    <section className="overflow-hidden rounded-lg border border-line">
+      <table className="w-full text-sm">
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.label} className="border-b border-line last:border-b-0">
+              <th scope="row" className="w-36 bg-accent-soft px-3 py-2 text-left font-medium text-ink">
+                {r.label}
+              </th>
+              <td className="px-3 py-2 text-ink-muted">{r.value}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  )
+}
+
 export default function ResultsScreen() {
   const navigate = useNavigate()
   const [state, setState] = useState<
@@ -558,6 +602,8 @@ export default function ResultsScreen() {
             </p>
           )}
         </header>
+
+        {state.kind === "ok" && <HouseholdSummary household={loadHousehold()} />}
 
         {state.kind === "loading" && <p className="text-sm text-ink-muted">Finding your plans…</p>}
 

@@ -69,3 +69,10 @@ export function saveHousehold(patch: Partial<Household>): Household {
 export function clearHousehold(): void {
   localStorage.removeItem(STORAGE_KEY)
 }
+
+// "Parent 1, Parent 2, Child 1..." per CLAUDE.md's no-names labeling rule.
+export function personLabel(people: Person[], person: Person): string {
+  const sameRole = people.filter((p) => p.role === person.role)
+  const index = sameRole.findIndex((p) => p.id === person.id)
+  return person.role === "parent" ? `Parent ${index + 1}` : `Child ${index + 1}`
+}

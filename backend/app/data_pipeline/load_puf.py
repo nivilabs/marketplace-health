@@ -134,10 +134,33 @@ def _create_schema(conn: sqlite3.Connection) -> None:
             hsa_eligible TEXT,
             national_network TEXT,
             referral_required TEXT,
-            formulary_url TEXT
+            formulary_url TEXT,
+            service_area_id TEXT    -- joins to service_areas (issuer_id, state, service_area_id)
         );
         CREATE INDEX idx_plans_state_metal ON plans(state, metal_level);
         CREATE INDEX idx_plans_scid ON plans(standard_component_id);
+        CREATE INDEX idx_plans_service_area ON plans(issuer_id, state, service_area_id);
+
+        -- Service Area PUF: which counties each issuer's product actually
+        -- sells in. Rating areas price a whole multi-county region, but an
+        -- issuer doesn't always sell in every county of that region — this
+        -- is what CMS's own Window Shop filters on and we didn't, which
+        -- showed real users plans not actually available where they live.
+        CREATE TABLE service_areas (
+            issuer_id TEXT,
+            state TEXT,
+            service_area_id TEXT,
+            cover_entire_state INTEGER,  -- 1 = every county in the state
+            PRIMARY KEY (issuer_id, state, service_area_id)
+        );
+
+        CREATE TABLE service_area_counties (
+            issuer_id TEXT,
+            state TEXT,
+            service_area_id TEXT,
+            county_fips TEXT
+        );
+        CREATE INDEX idx_sac_lookup ON service_area_counties(issuer_id, state, service_area_id, county_fips);
 
         CREATE TABLE rates (
             standard_component_id TEXT,
@@ -275,17 +298,18 @@ def _load_plans(conn: sqlite3.Connection, zip_bytes: bytes, states: set[str]) ->
                 r.get("NationalNetwork"),
                 r.get("IsReferralRequiredForSpecialist"),
                 r.get("FormularyURL"),
+                r.get("ServiceAreaId"),
             )
         )
         if len(batch) >= 2000:
             conn.executemany(
-                "INSERT OR REPLACE INTO plans VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", batch
+                "INSERT OR REPLACE INTO plans VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", batch
             )
             n += len(batch)
             batch = []
     if batch:
         conn.executemany(
-            "INSERT OR REPLACE INTO plans VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", batch
+            "INSERT OR REPLACE INTO plans VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", batch
         )
         n += len(batch)
     return n
@@ -321,6 +345,46 @@ def _load_rates(conn: sqlite3.Connection, zip_bytes: bytes, states: set[str]) ->
     return n
 
 
+def _load_service_areas(conn: sqlite3.Connection, zip_bytes: bytes, states: set[str]) -> int:
+    """Which counties each issuer's product actually sells in.
+
+    A ServiceAreaId is a geographic footprint, keyed by (issuer, state,
+    id) — plans.py joins on exactly that triple, so market type doesn't
+    need filtering here: a service area's county list doesn't change
+    based on which market CMS happened to tag the one row they filed
+    with. Confirmed needed live: NH issuer 57601's medical (Individual)
+    plans reference service_area_id "NHS002", but the ONLY PUF row for
+    that id is tagged MarketCoverage=SHOP — filtering by Individual
+    silently dropped it, leaving those plans un-filterable (same as no
+    data at all) instead of actually constraining them by county.
+    INSERT OR IGNORE means the first row CMS files for an id wins if
+    duplicates ever disagree. One (issuer_id, state, service_area_id) can
+    span many county rows; a CoverEntireState=Yes row has none at all."""
+    n = 0
+    county_batch = []
+    for r in _rows_from_zip(zip_bytes):
+        state = r.get("StateCode")
+        if state not in states:
+            continue
+        issuer_id = r.get("IssuerId")
+        service_area_id = r.get("ServiceAreaId")
+        entire_state = 1 if r.get("CoverEntireState") == "Yes" else 0
+        conn.execute(
+            "INSERT OR IGNORE INTO service_areas VALUES (?,?,?,?)",
+            (issuer_id, state, service_area_id, entire_state),
+        )
+        county_fips = r.get("County")
+        if not entire_state and county_fips:
+            county_batch.append((issuer_id, state, service_area_id, county_fips))
+            n += 1
+        if len(county_batch) >= 5000:
+            conn.executemany("INSERT INTO service_area_counties VALUES (?,?,?,?)", county_batch)
+            county_batch = []
+    if county_batch:
+        conn.executemany("INSERT INTO service_area_counties VALUES (?,?,?,?)", county_batch)
+    return n
+
+
 def build_database(out_path: str, states=None, plan_year=DEFAULT_PLAN_YEAR) -> dict:
     states_set = set(states or DEFAULT_STATES)
     started = time.time()
@@ -329,6 +393,7 @@ def build_database(out_path: str, states=None, plan_year=DEFAULT_PLAN_YEAR) -> d
     plan_attr_zip = _download(f"{PUF_BASE}/{plan_year}/plan-attributes-puf.zip")
     rate_zip = _download(f"{PUF_BASE}/{plan_year}/rate-puf.zip")
     benefits_zip = _download(f"{PUF_BASE}/{plan_year}/benefits-and-cost-sharing-puf.zip")
+    service_area_zip = _download(f"{PUF_BASE}/{plan_year}/service-area-puf.zip")
 
     # Build to a local temp file (fast local disk), then move onto the share.
     tmp_fd, tmp_path = tempfile.mkstemp(suffix=".sqlite")
@@ -351,6 +416,10 @@ def build_database(out_path: str, states=None, plan_year=DEFAULT_PLAN_YEAR) -> d
         n_benefits = _load_benefits(conn, benefits_zip, states_set)
         print(f"  {n_benefits} benefit rows", flush=True)
 
+        print("Loading service areas...", flush=True)
+        n_service_areas = _load_service_areas(conn, service_area_zip, states_set)
+        print(f"  {n_service_areas} service-area county rows", flush=True)
+
         print("Loading ZIP -> county crosswalk...", flush=True)
         n_zips = zip_county.load_zip_county(conn)
         print(f"  {n_zips} ZIP rows", flush=True)
@@ -362,6 +431,7 @@ def build_database(out_path: str, states=None, plan_year=DEFAULT_PLAN_YEAR) -> d
             "plan_rows": str(n_plans),
             "rate_rows": str(n_rates),
             "benefit_rows": str(n_benefits),
+            "service_area_rows": str(n_service_areas),
             "zip_rows": str(n_zips),
         }
         conn.executemany("INSERT INTO meta VALUES (?,?)", list(meta.items()))

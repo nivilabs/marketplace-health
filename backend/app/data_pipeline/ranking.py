@@ -127,20 +127,47 @@ def _gross_from_map(rate_map: dict, scid: str, members: list[Member]) -> float |
     return round(total, 2)
 
 
-def _candidate_plans(conn: sqlite3.Connection, state: str) -> list[sqlite3.Row]:
-    # One row per plan (the base/standard CSR variant). Catastrophic plans can't
-    # use the premium tax credit, so they're out of scope here. Filtered by
-    # state: without this, every request scanned all plans nationwide (slow,
-    # and relied on _rate_map's per-state filter alone to exclude the rest —
-    # see _rate_map's docstring for why that wasn't sufficient either).
+def _candidate_plans(conn: sqlite3.Connection, state: str, county_fips: str | None) -> list[sqlite3.Row]:
+    # One row per plan (the base/standard, ON-exchange variant — "Standard"
+    # alone also matches "...Off Exchange Plan" rows, which don't carry tax
+    # credits and never show on CMS's Window Shop). Catastrophic plans can't
+    # use the premium tax credit either, so out of scope too.
+    #
+    # Filtered by state (without it, every request scanned all plans
+    # nationwide — slow, and _rate_map's per-state filter alone wasn't
+    # sufficient, see its docstring) AND by service area: a plan's RATING
+    # area can span several counties an issuer doesn't actually sell in
+    # (confirmed live: AZ's Gila county showed 91 "candidates" for a
+    # household CMS only offered 42 plans to). service_areas/
+    # service_area_counties (from the Service Area PUF) is the actual
+    # per-county sell/don't-sell list CMS's own Window Shop filters on.
+    # LEFT JOIN + "sa.service_area_id IS NULL" keeps a plan if we have no
+    # service-area data for it at all, rather than silently hiding it —
+    # same "unknown, don't penalize" stance as doctor/drug coverage.
     return conn.execute(
-        "SELECT standard_component_id, plan_id, plan_marketing_name, issuer_id, issuer_name, metal_level, "
-        "plan_type, deductible_individual, deductible_family, deductible_drug_individual, "
-        "deductible_drug_family, moop_individual, moop_family, "
-        "hsa_eligible, formulary_url FROM plans "
-        "WHERE state = ? AND csr_variation_type LIKE '%Standard%' AND metal_level != 'Catastrophic' "
-        "GROUP BY standard_component_id",
-        (state,),
+        """
+        SELECT p.standard_component_id, p.plan_id, p.plan_marketing_name, p.issuer_id, p.issuer_name,
+               p.metal_level, p.plan_type, p.deductible_individual, p.deductible_family,
+               p.deductible_drug_individual, p.deductible_drug_family, p.moop_individual, p.moop_family,
+               p.hsa_eligible, p.formulary_url
+        FROM plans p
+        LEFT JOIN service_areas sa
+            ON sa.issuer_id = p.issuer_id AND sa.state = p.state AND sa.service_area_id = p.service_area_id
+        WHERE p.state = ?
+          AND p.csr_variation_type LIKE '%Standard%On Exchange%'
+          AND p.metal_level != 'Catastrophic'
+          AND (
+              sa.service_area_id IS NULL
+              OR sa.cover_entire_state = 1
+              OR EXISTS (
+                  SELECT 1 FROM service_area_counties sac
+                  WHERE sac.issuer_id = sa.issuer_id AND sac.state = sa.state
+                    AND sac.service_area_id = sa.service_area_id AND sac.county_fips = ?
+              )
+          )
+        GROUP BY p.standard_component_id
+        """,
+        (state, county_fips),
     ).fetchall()
 
 
@@ -180,6 +207,7 @@ def rank(
     members: list[Member],
     monthly_aptc: float,
     prefs: Prefs,
+    county_fips: str | None = None,
 ) -> tuple[list[ScoredPlan], int]:
     """Returns (ranked plans, removed_count)."""
     bands = {age_band(m.age) for m in members}
@@ -191,7 +219,7 @@ def rank(
 
     priced: list[ScoredPlan] = []
     removed = 0
-    for p in _candidate_plans(conn, state):
+    for p in _candidate_plans(conn, state, county_fips):
         if metals is not None and p["metal_level"] not in metals:
             continue  # metal filter — a chosen set, not "removed by limits"
 

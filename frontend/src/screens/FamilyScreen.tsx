@@ -2,16 +2,10 @@ import { useState } from "react"
 import { useNavigate } from "react-router-dom"
 import Autocomplete from "../components/Autocomplete"
 import { fetchDoctors, fetchMedicines, type DoctorResult, type MedicineResult } from "../lib/api"
-import { loadHousehold, saveHousehold, type NamedPick, type Person } from "../lib/household"
+import { loadHousehold, personLabel, saveHousehold, type NamedPick, type Person } from "../lib/household"
 
 function makePerson(role: Person["role"]): Person {
   return { id: crypto.randomUUID(), role, doctors: [], medicines: [] }
-}
-
-function personLabel(people: Person[], person: Person): string {
-  const sameRole = people.filter((p) => p.role === person.role)
-  const index = sameRole.findIndex((p) => p.id === person.id)
-  return person.role === "parent" ? `Parent ${index + 1}` : `Child ${index + 1}`
 }
 
 export default function FamilyScreen() {

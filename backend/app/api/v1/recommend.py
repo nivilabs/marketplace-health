@@ -267,7 +267,9 @@ async def recommend(req: RecommendRequest) -> RecommendResponse:
 
     conn = store.connect()
     try:
-        ranked, removed = rank(conn, state, rating_area, members, req.monthly_aptc, prefs)
+        ranked, removed = rank(
+            conn, state, rating_area, members, req.monthly_aptc, prefs, county.get("fips")
+        )
     finally:
         conn.close()
 

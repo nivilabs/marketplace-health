@@ -40,6 +40,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from app.data.zip_lookup import LAUNCHED_STATES, STATE_MARKETPLACES  # noqa: E402
 from app.data_pipeline.premiums import Member, gross_premium  # noqa: E402
+from app.data_pipeline.ranking import Prefs, rank  # noqa: E402
 from app.data_pipeline.rating_areas import rating_area_for_county  # noqa: E402
 
 CMS_BASE = "https://marketplace.api.healthcare.gov/api/v1"
@@ -60,6 +61,8 @@ STATE_HOUSEHOLDS: dict[str, list[dict]] = {
         {"label": "El Paso single 30 tobacco", "zip": "79901", "members": [Member(30, tobacco=True)]},
         {"label": "San Antonio 4-kid family", "zip": "78205",
          "members": [Member(45), Member(43), Member(16), Member(14), Member(10), Member(6)]},
+        {"label": "Austin family 61/56/24/21", "zip": "78701",
+         "members": [Member(61), Member(56), Member(24), Member(21)]},
     ],
     # FL rating-area gate (6ced3dbc): same rule coverage as TX, different state.
     "FL": [
@@ -70,6 +73,8 @@ STATE_HOUSEHOLDS: dict[str, list[dict]] = {
         {"label": "Tallahassee single 30 tobacco", "zip": "32301", "members": [Member(30, tobacco=True)]},
         {"label": "Miami 4-kid family", "zip": "33101",
          "members": [Member(45), Member(43), Member(16), Member(14), Member(10), Member(6)]},
+        {"label": "Miami family 61/56/24/21", "zip": "33101",
+         "members": [Member(61), Member(56), Member(24), Member(21)]},
     ],
     # AZ rating-area gate: 7 multi-county areas (az-gra). Confirmed federal-
     # platform via live /plans/search before adding (unlike GA).
@@ -81,6 +86,8 @@ STATE_HOUSEHOLDS: dict[str, list[dict]] = {
         {"label": "Globe single 30 tobacco", "zip": "85501", "members": [Member(30, tobacco=True)]},
         {"label": "Flagstaff 4-kid family", "zip": "86001",
          "members": [Member(45), Member(43), Member(16), Member(14), Member(10), Member(6)]},
+        {"label": "Phoenix family 61/56/24/21", "zip": "85001",
+         "members": [Member(61), Member(56), Member(24), Member(21)]},
     ],
     # WY rating-area gate: Natrona and Laramie each get their own area (1, 2),
     # everything else is area 3 (wy-gra). Confirmed federal-platform live.
@@ -92,6 +99,8 @@ STATE_HOUSEHOLDS: dict[str, list[dict]] = {
         {"label": "Laramie single 30 tobacco", "zip": "82001", "members": [Member(30, tobacco=True)]},
         {"label": "Casper 4-kid family", "zip": "82609",
          "members": [Member(45), Member(43), Member(16), Member(14), Member(10), Member(6)]},
+        {"label": "Casper family 61/56/24/21", "zip": "82609",
+         "members": [Member(61), Member(56), Member(24), Member(21)]},
     ],
     # DE rating-area gate: single statewide area (de-gra). Confirmed
     # federal-platform live.
@@ -103,6 +112,8 @@ STATE_HOUSEHOLDS: dict[str, list[dict]] = {
         {"label": "Georgetown single 30 tobacco", "zip": "19930", "members": [Member(30, tobacco=True)]},
         {"label": "Dover 4-kid family", "zip": "19901",
          "members": [Member(45), Member(43), Member(16), Member(14), Member(10), Member(6)]},
+        {"label": "Dover family 61/56/24/21", "zip": "19901",
+         "members": [Member(61), Member(56), Member(24), Member(21)]},
     ],
     # NH rating-area gate: single statewide area (nh-gra). Confirmed
     # federal-platform live.
@@ -114,6 +125,8 @@ STATE_HOUSEHOLDS: dict[str, list[dict]] = {
         {"label": "Manchester single 30 tobacco", "zip": "03101", "members": [Member(30, tobacco=True)]},
         {"label": "Concord 4-kid family", "zip": "03301",
          "members": [Member(45), Member(43), Member(16), Member(14), Member(10), Member(6)]},
+        {"label": "Manchester family 61/56/24/21", "zip": "03101",
+         "members": [Member(61), Member(56), Member(24), Member(21)]},
     ],
     # AL rating-area gate: 13 areas (al-gra). Confirmed federal-platform live.
     "AL": [
@@ -124,6 +137,8 @@ STATE_HOUSEHOLDS: dict[str, list[dict]] = {
         {"label": "Anniston single 30 tobacco", "zip": "36201", "members": [Member(30, tobacco=True)]},
         {"label": "Mobile 4-kid family", "zip": "36602",
          "members": [Member(45), Member(43), Member(16), Member(14), Member(10), Member(6)]},
+        {"label": "Birmingham family 61/56/24/21", "zip": "35203",
+         "members": [Member(61), Member(56), Member(24), Member(21)]},
     ],
     # MS rating-area gate: 6 areas (ms-gra). Confirmed federal-platform live.
     "MS": [
@@ -134,6 +149,8 @@ STATE_HOUSEHOLDS: dict[str, list[dict]] = {
         {"label": "Jackson single 30 tobacco", "zip": "39201", "members": [Member(30, tobacco=True)]},
         {"label": "Biloxi 4-kid family", "zip": "39530",
          "members": [Member(45), Member(43), Member(16), Member(14), Member(10), Member(6)]},
+        {"label": "Jackson family 61/56/24/21", "zip": "39201",
+         "members": [Member(61), Member(56), Member(24), Member(21)]},
     ],
     # SC rating-area gate: one area per county, alphabetical (like FL)
     # (sc-gra). Confirmed federal-platform live.
@@ -145,6 +162,8 @@ STATE_HOUSEHOLDS: dict[str, list[dict]] = {
         {"label": "Sumter single 30 tobacco", "zip": "29150", "members": [Member(30, tobacco=True)]},
         {"label": "Columbia 4-kid family", "zip": "29201",
          "members": [Member(45), Member(43), Member(16), Member(14), Member(10), Member(6)]},
+        {"label": "Columbia family 61/56/24/21", "zip": "29201",
+         "members": [Member(61), Member(56), Member(24), Member(21)]},
     ],
     # UT rating-area gate: 6 areas (ut-gra). Confirmed federal-platform live.
     "UT": [
@@ -155,6 +174,8 @@ STATE_HOUSEHOLDS: dict[str, list[dict]] = {
         {"label": "Logan single 30 tobacco", "zip": "84321", "members": [Member(30, tobacco=True)]},
         {"label": "Salt Lake City 4-kid family", "zip": "84101",
          "members": [Member(45), Member(43), Member(16), Member(14), Member(10), Member(6)]},
+        {"label": "Salt Lake City family 61/56/24/21", "zip": "84101",
+         "members": [Member(61), Member(56), Member(24), Member(21)]},
     ],
     # LA rating-area gate: 8 parish-based areas (la-gra). Confirmed
     # federal-platform live.
@@ -166,6 +187,8 @@ STATE_HOUSEHOLDS: dict[str, list[dict]] = {
         {"label": "Monroe single 30 tobacco", "zip": "71201", "members": [Member(30, tobacco=True)]},
         {"label": "New Orleans 4-kid family", "zip": "70112",
          "members": [Member(45), Member(43), Member(16), Member(14), Member(10), Member(6)]},
+        {"label": "New Orleans family 61/56/24/21", "zip": "70112",
+         "members": [Member(61), Member(56), Member(24), Member(21)]},
     ],
     # OK rating-area gate: 5 areas (ok-gra). Confirmed federal-platform live.
     "OK": [
@@ -176,6 +199,8 @@ STATE_HOUSEHOLDS: dict[str, list[dict]] = {
         {"label": "Enid single 30 tobacco", "zip": "73701", "members": [Member(30, tobacco=True)]},
         {"label": "Lawton 4-kid family", "zip": "73501",
          "members": [Member(45), Member(43), Member(16), Member(14), Member(10), Member(6)]},
+        {"label": "Enid family 61/56/24/21", "zip": "73701",
+         "members": [Member(61), Member(56), Member(24), Member(21)]},
     ],
     # TN rating-area gate: 8 areas (tn-gra). Confirmed federal-platform live.
     "TN": [
@@ -186,6 +211,8 @@ STATE_HOUSEHOLDS: dict[str, list[dict]] = {
         {"label": "Nashville single 30 tobacco", "zip": "37201", "members": [Member(30, tobacco=True)]},
         {"label": "Memphis 4-kid family", "zip": "38103",
          "members": [Member(45), Member(43), Member(16), Member(14), Member(10), Member(6)]},
+        {"label": "Nashville family 61/56/24/21", "zip": "37201",
+         "members": [Member(61), Member(56), Member(24), Member(21)]},
     ],
     # NC rating-area gate: 16 areas (nc-gra). Confirmed federal-platform live.
     "NC": [
@@ -196,6 +223,8 @@ STATE_HOUSEHOLDS: dict[str, list[dict]] = {
         {"label": "Greenville single 30 tobacco", "zip": "27858", "members": [Member(30, tobacco=True)]},
         {"label": "Raleigh 4-kid family", "zip": "27601",
          "members": [Member(45), Member(43), Member(16), Member(14), Member(10), Member(6)]},
+        {"label": "Raleigh family 61/56/24/21", "zip": "27601",
+         "members": [Member(61), Member(56), Member(24), Member(21)]},
     ],
     # KS rating-area gate: 7 areas (ks-gra). Confirmed federal-platform live.
     "KS": [
@@ -206,6 +235,8 @@ STATE_HOUSEHOLDS: dict[str, list[dict]] = {
         {"label": "Hutchinson single 30 tobacco", "zip": "67501", "members": [Member(30, tobacco=True)]},
         {"label": "Wichita 4-kid family", "zip": "67202",
          "members": [Member(45), Member(43), Member(16), Member(14), Member(10), Member(6)]},
+        {"label": "Kansas City family 61/56/24/21", "zip": "66101",
+         "members": [Member(61), Member(56), Member(24), Member(21)]},
     ],
     # NE rating-area gate: 4 areas (ne-gra). Confirmed federal-platform live.
     "NE": [
@@ -216,6 +247,8 @@ STATE_HOUSEHOLDS: dict[str, list[dict]] = {
         {"label": "Omaha single 30 tobacco", "zip": "68102", "members": [Member(30, tobacco=True)]},
         {"label": "Lincoln 4-kid family", "zip": "68502",
          "members": [Member(45), Member(43), Member(16), Member(14), Member(10), Member(6)]},
+        {"label": "Omaha family 61/56/24/21", "zip": "68102",
+         "members": [Member(61), Member(56), Member(24), Member(21)]},
     ],
     # MO rating-area gate: 10 areas (mo-gra). Confirmed federal-platform live.
     "MO": [
@@ -226,6 +259,8 @@ STATE_HOUSEHOLDS: dict[str, list[dict]] = {
         {"label": "Joplin single 30 tobacco", "zip": "64801", "members": [Member(30, tobacco=True)]},
         {"label": "St Louis 4-kid family", "zip": "63101",
          "members": [Member(45), Member(43), Member(16), Member(14), Member(10), Member(6)]},
+        {"label": "St Louis family 61/56/24/21", "zip": "63101",
+         "members": [Member(61), Member(56), Member(24), Member(21)]},
     ],
     # AR rating-area gate: 7 areas (ar-gra). Confirmed federal-platform live.
     "AR": [
@@ -236,6 +271,8 @@ STATE_HOUSEHOLDS: dict[str, list[dict]] = {
         {"label": "Little Rock single 30 tobacco", "zip": "72201", "members": [Member(30, tobacco=True)]},
         {"label": "Fort Smith 4-kid family", "zip": "72901",
          "members": [Member(45), Member(43), Member(16), Member(14), Member(10), Member(6)]},
+        {"label": "Little Rock family 61/56/24/21", "zip": "72201",
+         "members": [Member(61), Member(56), Member(24), Member(21)]},
     ],
     # IN rating-area gate: 17 areas (in-gra). Confirmed federal-platform live.
     "IN": [
@@ -246,6 +283,8 @@ STATE_HOUSEHOLDS: dict[str, list[dict]] = {
         {"label": "Indianapolis single 30 tobacco", "zip": "46201", "members": [Member(30, tobacco=True)]},
         {"label": "Fort Wayne 4-kid family", "zip": "46802",
          "members": [Member(45), Member(43), Member(16), Member(14), Member(10), Member(6)]},
+        {"label": "Indianapolis family 61/56/24/21", "zip": "46201",
+         "members": [Member(61), Member(56), Member(24), Member(21)]},
     ],
     # IA rating-area gate: 7 areas (ia-gra). Confirmed federal-platform live.
     "IA": [
@@ -256,6 +295,8 @@ STATE_HOUSEHOLDS: dict[str, list[dict]] = {
         {"label": "Fort Dodge single 30 tobacco", "zip": "50501", "members": [Member(30, tobacco=True)]},
         {"label": "Dubuque 4-kid family", "zip": "52001",
          "members": [Member(45), Member(43), Member(16), Member(14), Member(10), Member(6)]},
+        {"label": "Des Moines family 61/56/24/21", "zip": "50301",
+         "members": [Member(61), Member(56), Member(24), Member(21)]},
     ],
     # OH rating-area gate: 17 areas (oh-gra). Confirmed federal-platform live.
     "OH": [
@@ -266,6 +307,8 @@ STATE_HOUSEHOLDS: dict[str, list[dict]] = {
         {"label": "Toledo single 30 tobacco", "zip": "43606", "members": [Member(30, tobacco=True)]},
         {"label": "Columbus 4-kid family", "zip": "43201",
          "members": [Member(45), Member(43), Member(16), Member(14), Member(10), Member(6)]},
+        {"label": "Columbus family 61/56/24/21", "zip": "43201",
+         "members": [Member(61), Member(56), Member(24), Member(21)]},
     ],
     # MI rating-area gate: 16 areas (mi-gra). Confirmed federal-platform live.
     "MI": [
@@ -276,6 +319,8 @@ STATE_HOUSEHOLDS: dict[str, list[dict]] = {
         {"label": "Detroit single 30 tobacco", "zip": "48226", "members": [Member(30, tobacco=True)]},
         {"label": "Grand Rapids 4-kid family", "zip": "49503",
          "members": [Member(45), Member(43), Member(16), Member(14), Member(10), Member(6)]},
+        {"label": "Detroit family 61/56/24/21", "zip": "48201",
+         "members": [Member(61), Member(56), Member(24), Member(21)]},
     ],
     # WI rating-area gate: 16 areas (wi-gra). Confirmed federal-platform live.
     "WI": [
@@ -286,6 +331,8 @@ STATE_HOUSEHOLDS: dict[str, list[dict]] = {
         {"label": "La Crosse single 30 tobacco", "zip": "54601", "members": [Member(30, tobacco=True)]},
         {"label": "Milwaukee 4-kid family", "zip": "53202",
          "members": [Member(45), Member(43), Member(16), Member(14), Member(10), Member(6)]},
+        {"label": "Milwaukee family 61/56/24/21", "zip": "53202",
+         "members": [Member(61), Member(56), Member(24), Member(21)]},
     ],
     # MT rating-area gate: 4 areas (mt-gra). Confirmed federal-platform live.
     "MT": [
@@ -296,6 +343,8 @@ STATE_HOUSEHOLDS: dict[str, list[dict]] = {
         {"label": "Billings single 30 tobacco", "zip": "59102", "members": [Member(30, tobacco=True)]},
         {"label": "Missoula 4-kid family", "zip": "59801",
          "members": [Member(45), Member(43), Member(16), Member(14), Member(10), Member(6)]},
+        {"label": "Billings family 61/56/24/21", "zip": "59102",
+         "members": [Member(61), Member(56), Member(24), Member(21)]},
     ],
     # WV rating-area gate: 11 areas (wv-gra). Confirmed federal-platform live.
     "WV": [
@@ -306,6 +355,8 @@ STATE_HOUSEHOLDS: dict[str, list[dict]] = {
         {"label": "Martinsburg single 30 tobacco", "zip": "25401", "members": [Member(30, tobacco=True)]},
         {"label": "Charleston 4-kid family", "zip": "25301",
          "members": [Member(45), Member(43), Member(16), Member(14), Member(10), Member(6)]},
+        {"label": "Charleston family 61/56/24/21", "zip": "25301",
+         "members": [Member(61), Member(56), Member(24), Member(21)]},
     ],
     # AK rating-area gate: rates by 3-digit ZIP prefix, not county (ak-gra)
     # — the first non-county-based state. Confirmed federal-platform live.
@@ -317,6 +368,8 @@ STATE_HOUSEHOLDS: dict[str, list[dict]] = {
         {"label": "Ketchikan single 30 tobacco", "zip": "99901", "members": [Member(30, tobacco=True)]},
         {"label": "Anchorage 4-kid family", "zip": "99515",
          "members": [Member(45), Member(43), Member(16), Member(14), Member(10), Member(6)]},
+        {"label": "Anchorage family 61/56/24/21", "zip": "99501",
+         "members": [Member(61), Member(56), Member(24), Member(21)]},
     ],
     # HI rating-area gate: single statewide area (hi-gra). Confirmed
     # federal-platform live.
@@ -328,6 +381,8 @@ STATE_HOUSEHOLDS: dict[str, list[dict]] = {
         {"label": "Honolulu single 30 tobacco", "zip": "96813", "members": [Member(30, tobacco=True)]},
         {"label": "Hilo 4-kid family", "zip": "96720",
          "members": [Member(45), Member(43), Member(16), Member(14), Member(10), Member(6)]},
+        {"label": "Honolulu family 61/56/24/21", "zip": "96813",
+         "members": [Member(61), Member(56), Member(24), Member(21)]},
     ],
     # ND rating-area gate: 4 areas (nd-gra). Confirmed federal-platform live.
     "ND": [
@@ -338,6 +393,8 @@ STATE_HOUSEHOLDS: dict[str, list[dict]] = {
         {"label": "Bismarck single 30 tobacco", "zip": "58501", "members": [Member(30, tobacco=True)]},
         {"label": "Fargo 4-kid family", "zip": "58102",
          "members": [Member(45), Member(43), Member(16), Member(14), Member(10), Member(6)]},
+        {"label": "Bismarck family 61/56/24/21", "zip": "58501",
+         "members": [Member(61), Member(56), Member(24), Member(21)]},
     ],
     # SD rating-area gate: 4 areas (sd-gra). Confirmed federal-platform live.
     "SD": [
@@ -348,6 +405,8 @@ STATE_HOUSEHOLDS: dict[str, list[dict]] = {
         {"label": "Aberdeen single 30 tobacco", "zip": "57401", "members": [Member(30, tobacco=True)]},
         {"label": "Pierre 4-kid family", "zip": "57501",
          "members": [Member(45), Member(43), Member(16), Member(14), Member(10), Member(6)]},
+        {"label": "Aberdeen family 61/56/24/21", "zip": "57401",
+         "members": [Member(61), Member(56), Member(24), Member(21)]},
     ],
 }
 
@@ -474,7 +533,7 @@ def _check_cost_sharing(conn, cms: dict, members: list[Member], area: str) -> st
     for scid, plan in list(cms.items())[:40]:
         row = conn.execute(
             "SELECT deductible_individual, deductible_drug_individual, moop_individual FROM plans "
-            "WHERE standard_component_id=? AND csr_variation_type LIKE '%Standard%' LIMIT 1",
+            "WHERE standard_component_id=? AND csr_variation_type LIKE '%Standard%On Exchange%' LIMIT 1",
             (scid,),
         ).fetchone()
         if not row:
@@ -499,9 +558,47 @@ def _check_cost_sharing(conn, cms: dict, members: list[Member], area: str) -> st
     return f"{ded_ok}/{checked} deductibles, {moop_ok}/{checked} MOOPs match"
 
 
+def _check_rank_count(
+    conn, state: str, area: str, members: list[Member], cms_total: int, county_fips: str | None
+) -> str | None:
+    """Sanity-check the actual ranking.rank() path (what /v1/plans/recommend
+    calls) against the CMS plan count for this same household. match_test's
+    premium checks only exercise premiums.gross_premium(), which filters by
+    standard_component_id (globally unique) before rating_area and so never
+    exposed either of the two real bugs this caught:
+    1. rank()'s internal queries used to filter by rating_area alone — fine
+       with 1-2 states loaded, silently wrong once enough states shared a DB
+       and reused the same rating-area numbers (AZ/MI/OH/TX all have a
+       "Rating Area 4"). Fixed by filtering by state too.
+    2. rank() priced every plan RATED for an area, but an issuer doesn't
+       always SELL in every county of a multi-county area — CMS's Window
+       Shop filters on the actual per-county Service Area PUF, which we
+       didn't load (confirmed live: AZ Rating Area 5, Gila county — CMS's
+       42 plans were a strict subset of our 91). Fixed by loading it.
+    Kept loose (not exact parity) — a third, unfixable-at-query-level gap
+    remains: the yearly static Plan Attributes PUF can carry a STALE issuer
+    ID that CMS's live Marketplace API no longer serves at all (confirmed
+    live: NH's PUF lists issuer 57601 "Anthem Blue Cross Blue Shield" with
+    69 plans; CMS's /plans/search for the same county only ever returns
+    96751 "Anthem Blue Cross AND Blue Shield" — a different ID, likely a
+    re-filing/rename CMS's live system picked up but the yearly PUF still
+    carries the old one under). Nothing here can close that without calling
+    the live API per request, defeating the point of the offline PUF — this
+    check's job is a multi-x BLOWUP backstop (cross-state leak, missing
+    service-area filter), not exact parity with CMS's real-time state."""
+    ranked, removed = rank(conn, state, area, members, 0, Prefs(), county_fips)
+    n = len(ranked)
+    if n > max(cms_total * 5, cms_total + 60):
+        return f"rank() returned {n} plans, CMS shows {cms_total} for this household — way too many"
+    if cms_total > 5 and n < cms_total * 0.5:
+        return f"rank() returned {n} plans, CMS shows {cms_total} for this household — way too few"
+    return None
+
+
 def _run_priced_state(conn, state: str, key: str) -> tuple[bool, str]:
     """Premium/cost-sharing match-test for one federal-platform state."""
     state_total = state_match = 0
+    rank_issues: list[str] = []
     for hh in STATE_HOUSEHOLDS[state]:
         county = cms_county(hh["zip"], key)
         area = rating_area_for_county(county["state"], county["name"], hh["zip"])
@@ -524,6 +621,9 @@ def _run_priced_state(conn, state: str, key: str) -> tuple[bool, str]:
                 diffs.append((abs(delta), scid, plan.get("name", "")[:32], ours, cms_prem))
 
         ded_note = _check_cost_sharing(conn, cms, hh["members"], area)
+        rank_issue = _check_rank_count(conn, state, area, hh["members"], len(cms), county["fips"])
+        if rank_issue:
+            rank_issues.append(f"{hh['label']}: {rank_issue}")
 
         state_total += compared
         state_match += matched
@@ -532,11 +632,15 @@ def _run_priced_state(conn, state: str, key: str) -> tuple[bool, str]:
         print(f"\n{hh['label']}  ({county['name']}, {area})")
         print(f"  premium: {matched}/{compared} match within ${TOLERANCE:.0f}  ({pct:.1f}%)   skipped {skipped}")
         print(f"  cost-sharing: {ded_note}")
+        if rank_issue:
+            print(f"  RANK COUNT MISMATCH: {rank_issue}")
         for dlt, scid, name, ours, cp in diffs[:3]:
             print(f"    off ${dlt:.2f}: {scid} {name}  ours {ours} vs CMS {cp}")
 
-    passed = state_total > 0 and state_match == state_total
+    passed = state_total > 0 and state_match == state_total and not rank_issues
     detail = f"{state_match}/{state_total} premiums matched" if state_total else "no comparable plans"
+    if rank_issues:
+        detail += "; " + "; ".join(rank_issues)
     return passed, detail
 
 

@@ -1,0 +1,68 @@
+name: Bug report
+description: Something isn't working right
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug. **Please don't include real household data**
+        (names, real doctors, real income, or a real ZIP+medical combination
+        that could identify someone) — use made-up data, like the examples in
+        `backend/tests/match_test.py`.
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where did this happen?
+      options:
+        - Start screen
+        - Tax credit screen
+        - Family screen
+        - Preferences screen
+        - Results screen (Top 3 / Top 10)
+        - Compare screen
+        - Backend API (/v1/...)
+        - CI / deploy workflow
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect to happen?
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: What actually happened?
+    validations:
+      required: true
+
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      description: Use made-up ages/ZIP/doctor-drug search terms, not real ones.
+      placeholder: |
+        1. Go to '...'
+        2. Enter '...'
+        3. See error
+    validations:
+      required: true
+
+  - type: input
+    id: environment
+    attributes:
+      label: Where did you see this?
+      placeholder: "e.g. planfinder.nivilabs.ai, Chrome 131 on Windows 11 — or a local dev build"
+    validations:
+      required: true
+
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else?
+      description: Screenshots welcome (redact/avoid real household info first).

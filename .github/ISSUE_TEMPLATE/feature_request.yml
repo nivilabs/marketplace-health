@@ -1,0 +1,46 @@
+name: Feature request
+description: Suggest an idea for this project
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This app's scope is intentionally narrow (see `CLAUDE.md`'s "Hard
+        rules" and "Scope"): information only, no personal data on the
+        server, no accounts, no enrollment or commission flows. A proposal
+        that needs server-side storage of personal data, ads, or enrollment
+        is likely out of scope — explain below how your idea fits within
+        that, and it'll be considered faster.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem does this solve?
+      description: What are you trying to do that the app doesn't support today?
+    validations:
+      required: true
+
+  - type: textarea
+    id: solution
+    attributes:
+      label: What would you like to happen?
+    validations:
+      required: true
+
+  - type: textarea
+    id: scope
+    attributes:
+      label: How does this fit the app's scope?
+      description: >-
+        Information-only, no personal data on the server, HealthCare.gov
+        states only. If it doesn't obviously fit, explain why it's worth an
+        exception.
+    validations:
+      required: false
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives you've considered
+    validations:
+      required: false

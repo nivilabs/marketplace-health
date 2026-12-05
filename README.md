@@ -179,9 +179,9 @@ your own values substituted in throughout.
 
 ## Contributing
 
-Issues and pull requests are welcome. Please don't include real household
-data (names, real doctors, real income) in any test fixture or bug
-report — use made-up data, same as the existing tests do.
+Issues and pull requests are welcome — see
+[`CONTRIBUTING.md`](CONTRIBUTING.md) for how to file a good bug report or
+feature request (and what not to include in one).
 
 ## Security
 

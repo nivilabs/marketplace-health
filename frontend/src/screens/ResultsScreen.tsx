@@ -856,9 +856,8 @@ export default function ResultsScreen() {
         {state.kind === "ok" && (
           <>
             <p className="rounded-md border border-line bg-accent-soft p-3 text-sm text-ink">
-              Doctor &amp; medicine coverage checks are coming next — for now these rank on price and
-              cost-sharing (deductible, out-of-pocket max). Always confirm your plan covers your
-              doctors and drugs before enrolling.
+              Doctor and medicine coverage comes from HealthCare.gov's own data, but a plan's network can
+              change — always confirm your plan still covers your doctors and medicines before enrolling.
             </p>
 
             <section className="grid gap-3 sm:grid-cols-3 sm:[grid-template-rows:repeat(8,auto)]">

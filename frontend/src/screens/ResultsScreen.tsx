@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Link, useNavigate } from "react-router-dom"
 import {
   fetchCompare,
@@ -38,6 +38,83 @@ function covSummary(
         ? "text-amber-700 dark:text-amber-300"
         : "text-ink-muted"
   return { text: `${kept}/${total}`, note: notes.join(", ") || null, cls }
+}
+
+// Common carrier nicknames that aren't substrings of their own legal name —
+// "UHC" isn't in "UnitedHealthcare Insurance Company", so a plain substring
+// match alone wouldn't find it. Groups are checked both ways: typing any
+// alias in a group matches any issuer_name containing any alias in that
+// same group. A literal substring match (handles "United" in
+// "UnitedHealthcare...", "Oscar" in "Oscar Health Plan, Inc.", etc.) is
+// tried first and covers most carriers without needing a group at all.
+const ISSUER_ALIAS_GROUPS: string[][] = [
+  ["united", "uhc", "unitedhealthcare"],
+  ["blue cross", "blue shield", "bcbs", "anthem"],
+  ["ambetter", "centene"],
+  ["molina"],
+  ["kaiser", "kp"],
+  ["cigna"],
+  ["aetna"],
+  ["humana"],
+  ["oscar"],
+  ["wellcare", "centene"],
+]
+
+function matchesProvider(issuerName: string | null, query: string): boolean {
+  const q = query.trim().toLowerCase()
+  if (!q) return true
+  if (!issuerName) return false
+  const name = issuerName.toLowerCase()
+  if (name.includes(q)) return true
+  return ISSUER_ALIAS_GROUPS.some(
+    (group) => group.some((a) => q.includes(a)) && group.some((a) => name.includes(a)),
+  )
+}
+
+// Small superscript "info" button next to a table header that opens a short
+// explanation on click — keyboard accessible (button + Escape-to-close),
+// closes on an outside click. Positioned so it doesn't widen the column.
+function InfoTip({ label, children }: { label: string; children: React.ReactNode }) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLSpanElement>(null)
+
+  useEffect(() => {
+    if (!open) return
+    const onDocClick = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false)
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false)
+    }
+    document.addEventListener("mousedown", onDocClick)
+    document.addEventListener("keydown", onKey)
+    return () => {
+      document.removeEventListener("mousedown", onDocClick)
+      document.removeEventListener("keydown", onKey)
+    }
+  }, [open])
+
+  return (
+    <span ref={ref} className="relative inline-block">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        aria-label={`What does ${label} mean?`}
+        className="ml-0.5 inline-flex h-3.5 w-3.5 translate-y-[-0.3em] items-center justify-center rounded-full border border-ink-muted/50 text-[9px] font-semibold not-italic leading-none text-ink-muted hover:border-accent hover:text-accent"
+      >
+        i
+      </button>
+      {open && (
+        <div
+          role="tooltip"
+          className="absolute right-0 top-full z-40 mt-1 w-64 rounded-md border border-line bg-canvas p-3 text-left text-xs font-normal normal-case tracking-normal text-ink shadow-lg"
+        >
+          {children}
+        </div>
+      )}
+    </span>
+  )
 }
 
 const PICK_LABEL: Record<Top3Pick["pick"], string> = {
@@ -271,11 +348,21 @@ function Top10({
   const hasDoctors = doctors.length > 0
   const hasMeds = medicines.length > 0
 
+  // "By provider" (insurance company) filter — distinct from the "providers"
+  // sort mode below, which ranks by doctor/medicine coverage. Options come
+  // from every plan we have, not just Top 10, so a carrier only in the
+  // wider list is still findable.
+  const [issuerQuery, setIssuerQuery] = useState("")
+  const issuerOptions = [...new Set(allPlans.map((p) => p.issuer_name).filter((n): n is string => !!n))].sort()
+  const issuerFilterActive = issuerQuery.trim().length > 0
+
   const [sortMode, setSortMode] = useState<SortMode>("premium")
   // Coverage-aware sorts need the full plan list — restricting to the Top 10
   // (which is cost-ranked, not coverage-ranked) can hide every plan that
-  // actually keeps all your doctors.
-  const needsAllPlans = sortMode === "premium_doctors" || sortMode === "providers"
+  // actually keeps all your doctors. A provider filter needs it too, since
+  // the matching carrier's cheapest plans might not be in the cost-ranked
+  // Top 10 at all.
+  const needsAllPlans = sortMode === "premium_doctors" || sortMode === "providers" || issuerFilterActive
   const base = showAll || needsAllPlans ? allPlans : top10
   const num = (v: number | null) => (v === null ? Number.POSITIVE_INFINITY : v)
   const coveredCount = (picks: CodedPick[], coverage: Record<string, string>) =>
@@ -284,11 +371,17 @@ function Top10({
     hasDoctors && coveredCount(doctors, p.doctor_coverage) === doctors.length
 
   let rows = [...base]
+  if (issuerFilterActive) {
+    rows = rows.filter((p) => matchesProvider(p.issuer_name, issuerQuery))
+  }
   if (sortMode === "premium_doctors" && hasDoctors) {
     const full = rows.filter(allDoctorsCovered)
     rows = full.length > 0 ? full : rows
   }
   rows.sort((a, b) => {
+    // The provider filter always sorts low-to-high cost, regardless of
+    // whatever sort tile is otherwise selected.
+    if (issuerFilterActive) return a.monthly_premium - b.monthly_premium
     switch (sortMode) {
       case "premium_deductible":
         return a.monthly_premium - b.monthly_premium || num(a.deductible) - num(b.deductible)
@@ -362,9 +455,37 @@ function Top10({
     <section>
       <div className="mb-2 flex items-center justify-between gap-3">
         <h2 className="font-display text-xl font-semibold text-ink">
-          {showAll || needsAllPlans ? `All ${allPlans.length} plans` : "Top 10"}
+          {issuerFilterActive
+            ? `${rows.length} plan${rows.length === 1 ? "" : "s"} from "${issuerQuery.trim()}"`
+            : showAll || needsAllPlans
+              ? `All ${allPlans.length} plans`
+              : "Top 10"}
         </h2>
         <span className="text-xs text-ink-muted">Tick up to {MAX_COMPARE} plans to compare benefits</span>
+      </div>
+
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <label htmlFor="issuer-filter" className="text-sm font-medium text-ink">
+          By provider:
+        </label>
+        <input
+          id="issuer-filter"
+          list="issuer-options"
+          value={issuerQuery}
+          onChange={(e) => setIssuerQuery(e.target.value)}
+          placeholder="e.g. United, Blue Cross, Oscar…"
+          className="w-56 rounded-md border border-line bg-canvas px-2 py-1 text-sm text-ink placeholder:text-ink-muted/60"
+        />
+        <datalist id="issuer-options">
+          {issuerOptions.map((name) => (
+            <option key={name} value={name} />
+          ))}
+        </datalist>
+        {issuerFilterActive && (
+          <button onClick={() => setIssuerQuery("")} className="text-xs text-accent hover:underline">
+            Clear
+          </button>
+        )}
       </div>
 
       <div className="mb-3">
@@ -376,36 +497,44 @@ function Top10({
         )}
       </div>
 
-      <div className="mb-3 flex flex-wrap gap-2">
-        <SortTile active={sortMode === "premium"} onClick={() => setSortMode("premium")} label="Lowest premium" />
-        {hasDoctors && (
+      {!issuerFilterActive && (
+        <div className="mb-3 flex flex-wrap gap-2">
+          <SortTile active={sortMode === "premium"} onClick={() => setSortMode("premium")} label="Lowest premium" />
+          {hasDoctors && (
+            <SortTile
+              active={sortMode === "premium_doctors"}
+              onClick={() => setSortMode("premium_doctors")}
+              label="Premium + keeps all doctors"
+            />
+          )}
           <SortTile
-            active={sortMode === "premium_doctors"}
-            onClick={() => setSortMode("premium_doctors")}
-            label="Premium + keeps all doctors"
+            active={sortMode === "premium_deductible"}
+            onClick={() => setSortMode("premium_deductible")}
+            label="Premium + deductible"
           />
-        )}
-        <SortTile
-          active={sortMode === "premium_deductible"}
-          onClick={() => setSortMode("premium_deductible")}
-          label="Premium + deductible"
-        />
-        <SortTile
-          active={sortMode === "premium_deductible_oop"}
-          onClick={() => setSortMode("premium_deductible_oop")}
-          label="Premium + deductible + OOP max"
-        />
-        {(hasDoctors || hasMeds) && (
           <SortTile
-            active={sortMode === "providers"}
-            onClick={() => setSortMode("providers")}
-            label="Best doctor/medicine coverage"
+            active={sortMode === "premium_deductible_oop"}
+            onClick={() => setSortMode("premium_deductible_oop")}
+            label="Premium + deductible + OOP max"
           />
-        )}
-      </div>
+          {(hasDoctors || hasMeds) && (
+            <SortTile
+              active={sortMode === "providers"}
+              onClick={() => setSortMode("providers")}
+              label="Best doctor/medicine coverage"
+            />
+          )}
+        </div>
+      )}
       {noFullDoctorMatch && (
         <p className="mb-3 text-xs text-amber-700 dark:text-amber-300">
           No plan in this list covers all {doctors.length} of your doctors — showing by premium instead.
+        </p>
+      )}
+      {issuerFilterActive && rows.length === 0 && (
+        <p className="mb-3 text-sm text-ink-muted">
+          No plans from a provider matching "{issuerQuery.trim()}". Try a shorter name, like just the carrier's
+          last name.
         </p>
       )}
 
@@ -415,13 +544,41 @@ function Top10({
             <tr>
               <th className="w-10 px-3 py-2"></th>
               <th className="px-3 py-2 font-medium">Plan</th>
-              <th className="px-3 py-2 font-medium">Metal</th>
+              <th className="px-3 py-2 font-medium">
+                Metal
+                <InfoTip label="Metal level">
+                  <p className="mb-1 font-semibold">What metal level means</p>
+                  <p>
+                    The metal name is about how costs are split, not plan quality. A higher metal pays more of
+                    your medical bills, so it has a higher monthly premium and usually a lower deductible.
+                  </p>
+                  <ul className="mt-2 space-y-1">
+                    <li><strong>Bronze</strong> — lowest premium, highest deductible. Good if you rarely need care.</li>
+                    <li><strong>Silver</strong> — middle ground; the only tier eligible for extra savings (cost-sharing reductions) if your income qualifies.</li>
+                    <li><strong>Gold</strong> — higher premium, lower deductible. Good for regular care.</li>
+                    <li><strong>Platinum</strong> — highest premium, lowest deductible. Best if you expect a lot of care.</li>
+                  </ul>
+                </InfoTip>
+              </th>
               <th className="px-3 py-2 text-right font-medium">You pay/mo</th>
               <th className="px-3 py-2 text-right font-medium">Deductible</th>
               <th className="px-3 py-2 text-right font-medium">OOP max</th>
               {hasDoctors && <th className="px-3 py-2 text-center font-medium">Doctors</th>}
               {hasMeds && <th className="px-3 py-2 text-center font-medium">Meds</th>}
-              <th className="px-3 py-2 text-right font-medium">Match</th>
+              <th className="px-3 py-2 text-right font-medium">
+                Match
+                <InfoTip label="Match score">
+                  <p className="mb-1 font-semibold">How Match is computed</p>
+                  <p>A 0–100 score blending four factors, weighted by your Preferences settings:</p>
+                  <ul className="mt-2 space-y-1">
+                    <li><strong>Cost</strong> — yearly premium plus expected out-of-pocket; cheapest gets full points.</li>
+                    <li><strong>Slider fit</strong> — how close the deductible/OOP max are to your targets.</li>
+                    <li><strong>Nice-to-have coverage</strong> — share of your optional doctors/medicines it keeps.</li>
+                    <li><strong>Quality</strong> — the plan's CMS star rating, where available.</li>
+                  </ul>
+                  <p className="mt-2">Plans missing a <em>must-keep</em> doctor or medicine are removed before scoring, not scored down.</p>
+                </InfoTip>
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -523,7 +680,17 @@ function Top10({
 // ages, ZIP, doctors, medicines — so the user can sanity-check their inputs
 // without paging back through every earlier screen. No names per CLAUDE.md
 // (ages + Parent/Child N labels only).
-function HouseholdSummary({ household }: { household: Household }) {
+function HouseholdSummary({
+  household,
+  county,
+  state,
+}: {
+  household: Household
+  // Resolved from the recommend response, not re-derived here — county/state
+  // is per-request-ZIP context, not something stored in local household data.
+  county?: string
+  state?: string
+}) {
   const people = household.people ?? []
   const allDoctors = new Map<string, string>()
   const allMedicines = new Map<string, string>()
@@ -532,8 +699,16 @@ function HouseholdSummary({ household }: { household: Household }) {
     for (const m of p.medicines ?? []) if (m.name) allMedicines.set(m.code ?? m.name, m.name)
   }
 
+  // Census ZIP data only resolves to a county, not a city — "maps to" shows
+  // what we actually know rather than guessing a city name.
+  const zipValue = household.zip
+    ? county
+      ? `${household.zip} — maps to ${county}${state ? `, ${state}` : ""}`
+      : household.zip
+    : "—"
+
   const rows: { label: string; value: string }[] = [
-    { label: "ZIP code", value: household.zip ?? "—" },
+    { label: "ZIP code", value: zipValue },
     { label: "Family size", value: `${people.length} ${people.length === 1 ? "person" : "people"}` },
     {
       label: "Ages",
@@ -605,7 +780,9 @@ export default function ResultsScreen() {
           )}
         </header>
 
-        {state.kind === "ok" && <HouseholdSummary household={loadHousehold()} />}
+        {state.kind === "ok" && (
+          <HouseholdSummary household={loadHousehold()} county={state.data.county} state={state.data.state} />
+        )}
 
         {state.kind === "loading" && <p className="text-sm text-ink-muted">Finding your plans…</p>}
 

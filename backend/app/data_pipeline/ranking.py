@@ -91,13 +91,19 @@ class ScoredPlan:
     network_url: str | None = None
 
 
-def _rate_map(conn: sqlite3.Connection, rating_area: str, bands: set[str]) -> dict:
-    """One query: {(scid, age_band): (base_rate, tobacco_rate)} for this area."""
+def _rate_map(conn: sqlite3.Connection, state: str, rating_area: str, bands: set[str]) -> dict:
+    """One query: {(scid, age_band): (base_rate, tobacco_rate)} for this area.
+
+    Rating-area labels ("Rating Area 4") are only unique WITHIN a state —
+    most states reuse the same small set of numbers, so filtering by
+    rating_area alone (pre-nationwide-rollout, when only 1-2 states were
+    loaded and never collided) pulled in every other state's identically-
+    numbered area once enough states shared the DB. Must filter by state too."""
     placeholders = ",".join("?" for _ in bands)
     rows = conn.execute(
         f"SELECT standard_component_id, age, individual_rate, individual_tobacco_rate "
-        f"FROM rates WHERE rating_area = ? AND age IN ({placeholders})",
-        [rating_area, *bands],
+        f"FROM rates WHERE state = ? AND rating_area = ? AND age IN ({placeholders})",
+        [state, rating_area, *bands],
     ).fetchall()
     return {(r["standard_component_id"], r["age"]): (r["individual_rate"], r["individual_tobacco_rate"]) for r in rows}
 
@@ -121,16 +127,20 @@ def _gross_from_map(rate_map: dict, scid: str, members: list[Member]) -> float |
     return round(total, 2)
 
 
-def _candidate_plans(conn: sqlite3.Connection) -> list[sqlite3.Row]:
+def _candidate_plans(conn: sqlite3.Connection, state: str) -> list[sqlite3.Row]:
     # One row per plan (the base/standard CSR variant). Catastrophic plans can't
-    # use the premium tax credit, so they're out of scope here.
+    # use the premium tax credit, so they're out of scope here. Filtered by
+    # state: without this, every request scanned all plans nationwide (slow,
+    # and relied on _rate_map's per-state filter alone to exclude the rest —
+    # see _rate_map's docstring for why that wasn't sufficient either).
     return conn.execute(
         "SELECT standard_component_id, plan_id, plan_marketing_name, issuer_id, issuer_name, metal_level, "
         "plan_type, deductible_individual, deductible_family, deductible_drug_individual, "
         "deductible_drug_family, moop_individual, moop_family, "
         "hsa_eligible, formulary_url FROM plans "
-        "WHERE csr_variation_type LIKE '%Standard%' AND metal_level != 'Catastrophic' "
-        "GROUP BY standard_component_id"
+        "WHERE state = ? AND csr_variation_type LIKE '%Standard%' AND metal_level != 'Catastrophic' "
+        "GROUP BY standard_component_id",
+        (state,),
     ).fetchall()
 
 
@@ -146,7 +156,7 @@ _CSR_VARIANT_NAMES = {
 }
 
 
-def _csr_cost_sharing(conn: sqlite3.Connection, csr_level: str | None) -> dict[str, sqlite3.Row]:
+def _csr_cost_sharing(conn: sqlite3.Connection, state: str, csr_level: str | None) -> dict[str, sqlite3.Row]:
     """{standard_component_id: CSR-variant row} for every Silver plan, or {}
     if no CSR level applies. Standard-variant plans (name, premium, formulary)
     stay the source of truth for everything except deductible/MOOP."""
@@ -157,14 +167,15 @@ def _csr_cost_sharing(conn: sqlite3.Connection, csr_level: str | None) -> dict[s
         "SELECT standard_component_id, deductible_individual, deductible_family, "
         "deductible_drug_individual, deductible_drug_family, "
         "moop_individual, moop_family FROM plans "
-        "WHERE metal_level = 'Silver' AND csr_variation_type = ?",
-        (variant_name,),
+        "WHERE state = ? AND metal_level = 'Silver' AND csr_variation_type = ?",
+        (state, variant_name),
     ).fetchall()
     return {r["standard_component_id"]: r for r in rows}
 
 
 def rank(
     conn: sqlite3.Connection,
+    state: str,
     rating_area: str,
     members: list[Member],
     monthly_aptc: float,
@@ -172,15 +183,15 @@ def rank(
 ) -> tuple[list[ScoredPlan], int]:
     """Returns (ranked plans, removed_count)."""
     bands = {age_band(m.age) for m in members}
-    rate_map = _rate_map(conn, rating_area, bands)
+    rate_map = _rate_map(conn, state, rating_area, bands)
     household = len(members) > 1
     billed = CARE_BILLED.get(prefs.care_level, CARE_BILLED["medium"])
     metals = set(prefs.metal_levels) if prefs.metal_levels else None
-    csr_cost_sharing = _csr_cost_sharing(conn, prefs.csr_level)
+    csr_cost_sharing = _csr_cost_sharing(conn, state, prefs.csr_level)
 
     priced: list[ScoredPlan] = []
     removed = 0
-    for p in _candidate_plans(conn):
+    for p in _candidate_plans(conn, state):
         if metals is not None and p["metal_level"] not in metals:
             continue  # metal filter — a chosen set, not "removed by limits"
 

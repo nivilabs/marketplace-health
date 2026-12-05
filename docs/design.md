@@ -116,7 +116,9 @@ Every input maps to an existing endpoint, so the app builds no plan data of its 
 - Keys are rate limited (the limit shows in the response headers), expire every 60 days and are requested from CMS.
 - CMS says the API is for live use by apps, not for copying the whole dataset.
 
-**Second source: CMS public use files.** CMS publishes yearly downloadable files of every HealthCare.gov plan ([Exchange PUFs](https://www.cms.gov/marketplace/resources/data/public-use-files)). The [Rate PUF](https://catalog.data.gov/dataset/rate-puf-py2026) has premiums by age, tobacco use and location, and the Plan Attributes PUF has deductibles, out-of-pocket maximums and HSA eligibility. Loading these into the app's own database means plan search and premium math need no API calls at all.
+**Second source: CMS public use files.** CMS publishes yearly downloadable files of every HealthCare.gov plan ([Exchange PUFs](https://www.cms.gov/marketplace/resources/data/public-use-files)). The [Rate PUF](https://catalog.data.gov/dataset/rate-puf-py2026) has premiums by age, tobacco use and location, the Plan Attributes PUF has deductibles, out-of-pocket maximums and HSA eligibility, the Benefits and Cost-Sharing PUF has per-visit copays and coinsurance, and the Service Area PUF has the county-by-county list of where each issuer actually sells (not just where it prices — see Data quality below). Loading these into the app's own database means plan search and premium math need no API calls at all.
+
+One database per state, not one shared file. Early builds combined every state's data into a single SQLite file. A household's premium lookup is keyed by the plan's "rating area" (a label like "Rating Area 4"), and it turned out most states reuse the same small set of area numbers — Arizona, Michigan, Ohio and Texas all have a "Rating Area 4," for instance. A request for Arizona plans could accidentally also match Michigan's, Ohio's and Texas's rows with the same label, once enough states shared one file for a collision to actually happen. Splitting into one SQLite file per state (plus one small shared file for the ZIP-to-county lookup, which doesn't vary by state) makes that whole class of bug impossible rather than something to filter around, and it means a household's request only ever opens the one file it needs.
 
 ## Handling the API rate limit
 
@@ -137,6 +139,23 @@ Operations:
 - Ask CMS for the production limit before launch, and for a higher one ahead of open enrollment. Use one key; never spread traffic over several keys to get around the limit.
 - Dashboard of calls per minute, cache hit rate and 429 errors, with an alert at 80% of the limit.
 - Once a day, compare premiums computed from the public files with the API for a few test households. If they differ, switch plan search back to the API until the files are fixed.
+
+## Data quality: what we found widening past Texas, and how we handle it
+
+The public use files are the official record, but they are filed by hundreds of insurers across 50 states and are not perfectly clean. Widening from a Texas-only prototype to all 50 states surfaced several real gaps — some affected every state from day one, not just the new ones. None were theoretical: each was confirmed against CMS's own live Window Shop data before being treated as a bug, and each is now covered by the automated match-test gate so it cannot silently come back.
+
+| Issue | What went wrong | How we handle it |
+| --- | --- | --- |
+| Drug deductible hidden behind medical | Some plans track the deductible for medicines separately from the deductible for medical care, and the separate drug figure can be *higher*. Reading only the combined/medical field showed "$0 deductible" on a plan that actually had a $3,000 drug deductible — misleading for exactly the households this app is built for, since matching medicines is its core purpose. Affected close to 1,000 plans nationwide, in every state, not just new ones. | Load both figures. Show the drug deductible on a plan's card, in the plan table and in the comparison grid whenever it differs from the medical one; a "Strict deductible" filter checks the higher of the two, not just the medical one. |
+| County name spelling is not consistent | CMS's own ZIP-to-county lookup returns "Saint Johns" for one Florida county but our hand-entered rating-area table had "St. Johns" — a mismatch that silently made two Florida counties unpriceable with no error, for as long as Florida had been live. The same county can come back spelled differently depending on which state files it. | Normalize every county name the same way before comparing it — strip periods, treat "Saint," "St." and "St" as the same word — instead of trying to match each state's filing style one county at a time. |
+| A plan can be priced where it isn't sold | Premiums are filed by "rating area," a region that can span several counties, but an issuer doesn't always sell in every county of that region. Pricing every plan rated for the whole region, not just the counties the issuer actually serves, showed real users plans that were never actually available to them — more than double the real count, in one Arizona county. | Load the separate Service Area public use file, which lists exactly which counties each issuer sells in, and only show a plan where the issuer actually sells. When we have no service-area record for a plan at all, it's shown rather than hidden — the same "unknown, don't guess no" rule used for doctor and medicine coverage. |
+| The same filing can be tagged two different ways | One state's public use file listed a plan's sales region under one label for its small-group product and never filed the matching label for its individual-market product — even though the geography is the same regardless of market. Filtering strictly by market type silently treated that plan as having no service-area data at all. | Load every region filing regardless of which market CMS tagged it under; the region a plan actually ends up matched to is still controlled by its own filing, not by trusting the market label alone. |
+| On-exchange and off-exchange plans share an ID | Every plan that is sold both on and off HealthCare.gov files as two rows under the same base plan ID — one for each sales channel. A filter meant to find "the standard plan" matched both, occasionally picking the off-exchange row, which doesn't carry the tax credit and is never shown by HealthCare.gov's own Window Shop. | Filter for the on-exchange row specifically, everywhere a plan's standard figures are read. |
+| A state's own source pages have typos | CMS's own published rating-area reference pages for a few states contained a misspelled county name and, in two states, area subtotals that didn't add up to the state's real county count. | Every state's county-to-area table is checked at startup against that state's real county count from the US Census; a missing or misspelled county fails loudly immediately rather than silently mispricing a ZIP later. |
+| A yearly filing can list a product that no longer exists | One state's yearly file still listed an issuer/plan combination that CMS's live system no longer serves at all — most likely a company that re-filed under a new ID and the old one was never fully retired from the yearly file. | Accepted as a known limit of using a once-a-year file: closing it fully would mean checking plan availability against the live API on every request, which defeats the purpose of pricing from the offline file. Flagged in the automated test as an expected, documented gap rather than a bug to chase. |
+| A state can leave HealthCare.gov after being added | Three states (Georgia, Illinois, Oregon) switched to running their own exchange partway through this rollout, after they were believed to still be on HealthCare.gov. | Before adding any state to the local pricing database, check live whether CMS's own plan-search API still accepts it — catches a state that has already left before time is spent building its data. The app also re-checks this for a state already believed to be on HealthCare.gov once a day, so a future switch is caught automatically instead of silently showing wrong prices until someone notices. |
+
+**The common thread:** nothing here was caught by eyeballing the data. Every one of these was found because the automated match-test gate compares our numbers against CMS's own live Window Shop for real households, not just once at launch but every time a state is added or re-checked — and a couple were found specifically because adding more states made a gap big enough to notice. The gate is the thing that makes "clean until proven otherwise" an actual practice instead of a hope.
 
 ## Preference profiles and sliders
 
@@ -269,8 +288,8 @@ A thin web app talks to one backend. The backend holds the CMS key, calls CMS, c
 
 One recommendation request runs like this:
 
-1. Find the county from the ZIP and use the tax credit the user entered.
-2. Pull the county's plans from the local plan database and compute each member's premium, then the household's net premium.
+1. Find the state and county from the ZIP (a small, state-independent local lookup table) and use the tax credit the user entered.
+2. Open that state's plan database, pull the county's plans, keep only the ones the issuer actually sells in that county (the Service Area PUF — see Data quality below), and compute each member's premium, then the household's net premium.
 3. Check the must-keep doctors and medicines through the CMS API (cached, batched, throttled) and remove plans that miss any.
 4. Check the nice-to-have doctors and medicines for the plans that remain.
 5. Score with the user's weights and return the Top 3 and Top 10, with family and per-person figures.
@@ -384,11 +403,13 @@ These are proposed targets for version 1, to confirm during the prototype.
 
 ## Roadmap and open questions
 
-Start with a Texas-only prototype that compares plans and links out to HealthCare.gov. The app stays information only in every phase.
+Started with a Texas-only prototype that compares plans and links out to HealthCare.gov. The app stays information only in every phase.
 
 &#91;embedded content: roadmap · 3 phases, 2 gates\]
 
 The first gate: for 5 test households, the Top 10 net premiums, deductibles and doctor/drug checks match what HealthCare.gov Window Shop shows.
+
+**Status (Dec 2026): the gate passed, and coverage widened to all 50 states + DC.** Each HealthCare.gov state was added only after passing its own 5-household match-test gate, not assumed to behave like Texas — a few did behave differently (see Data quality below). Of the 51 jurisdictions, 29 run on the local plan database (premiums priced from the public use files); the other 21 states plus DC run their own ACA exchange instead of HealthCare.gov and link out from the start screen, same as the original design. An automated script (one command) rebuilds the gate for any state or the whole country and prints a pass/fail per state, so widening to a new state — or re-checking one CMS has already changed — is a repeatable, one-command check rather than a one-off manual pass.
 
 **Open questions**
 

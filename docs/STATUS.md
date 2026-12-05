@@ -97,6 +97,7 @@ CMS work: county lookup + coverage checks (section 2 below).
 ### 6. Before going public (open source)
 - [ ] README, LICENSE (MIT), SECURITY.md, "Information only. Not affiliated with HealthCare.gov or CMS." disclaimer.
 - [ ] Flip repo to public (CLAUDE.md: after testing).
+- [ ] Enable branch protection on `master` (require PR + passing CI, no direct pushes) — free branch protection only unlocks once the repo is public (or on GitHub Pro); currently there's none. Decide on forking policy too — `allow_forking` is currently off and will default back on once public unless explicitly kept off.
 
 ### 7. Quality gate (design doc "definition of done")
 - [x] **5 test households match HealthCare.gov Window Shop** — `backend/tests/match_test.py` compares our local PUF-computed figures against CMS `/plans/search` (the engine Window Shop uses) for 5 varied TX households (single, couple, family, tobacco, 4-kid family). Result 2026-12-03: **premiums 693/693 (100%), deductibles 100%, MOOPs 100%** within $1. Doctor/drug checks are match-by-construction (coverage uses the same `/plans/search` engine). Re-run with `PLAN_DB_PATH=... CMS_API_KEY=... python -m tests.match_test` from `backend/`.

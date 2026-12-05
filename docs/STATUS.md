@@ -16,7 +16,7 @@ rating areas) are the real gate — validate per state before enabling.
 | Piece | URL |
 | --- | --- |
 | Frontend (Cloudflare Pages) | https://marketplace-health.pages.dev |
-| Backend (Azure Container Apps) | https://planfinder-api.icyfield-2a04cd4a.eastus.azurecontainerapps.io |
+| Backend (Azure Container Apps, via Cloudflare) | https://planfinder-api.nivilabs.ai |
 | Repo | https://github.com/nivilabs/marketplace-health |
 
 ## Done
@@ -108,6 +108,7 @@ CMS work: county lookup + coverage checks (section 2 below).
 - [ ] Alert before the 60-day CMS key expiry.
 - [ ] Daily premium cross-check (local files vs. API) with fallback to the API.
 - [ ] **No load/DoS testing or security review of the production deployment has been done yet** (checked 2026-12-05). The CMS client's token bucket/backoff only protects our CMS key's quota, not our own Azure/Cloudflare front door. Cloudflare sits in front of both frontend and backend per CLAUDE.md, but no custom WAF/rate-limiting rule has been configured — it's the default proxy only. Per `SECURITY.md`, DoS testing against `planfinder.nivilabs.ai` itself is out of scope for reporters, so any load test (design.md's "5x open-enrollment traffic" item) needs to run against a local/staging deployment with a throttled or mocked CMS client, not production.
+- [ ] **Cost/DoS exposure checked (2026-12-05), two gaps to close before going public:** `planfinder-api` is Container Apps Consumption, 0.25 vCPU/0.5Gi, min-replicas 1, **max-replicas 2** — this caps worst-case compute spend (~$25-30/mo even at sustained max traffic; MTD actual for the whole shared RG was ~$3 as of Dec 5), so a traffic flood degrades service rather than causing runaway billing. Two things aren't in place yet: (1) **no Azure budget alert exists** (`az consumption budget list` returns empty) — add one (e.g. $25/$50 thresholds) for early warning; (2) **no Cloudflare rate-limiting rule** on the backend hostname — without it a flood can still saturate both replicas and burn the CMS key's rate limit (an availability/CMS-relationship risk, not primarily a cost one).
 
 ## Open questions (from design.md, still open)
 - React vs Flutter — **decided: React** (built).

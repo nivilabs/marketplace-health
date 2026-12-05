@@ -29,7 +29,7 @@ $AZ_LOCATION        = if ($env:AZURE_LOCATION) { $env:AZURE_LOCATION } else { "e
 # Health URL is this app's own public endpoint (shown in README/STATUS.md
 # already, not sensitive) — defaults to the production deploy, override via
 # env if you're checking a different one.
-$AZ_HEALTH_URL      = if ($env:HEALTH_URL) { $env:HEALTH_URL } else { "https://planfinder-api.icyfield-2a04cd4a.eastus.azurecontainerapps.io" }
+$AZ_HEALTH_URL      = if ($env:HEALTH_URL) { $env:HEALTH_URL } else { "https://planfinder-api.nivilabs.ai" }
 $AZ_KEYVAULT_NAME   = if ($AZ_KEYVAULT_URL) { ([uri]$AZ_KEYVAULT_URL).Host.Split('.')[0] } else { $null }
 
 $_missing = @()

@@ -2,8 +2,7 @@
 // API lives. Override locally with VITE_API_BASE_URL to point at a
 // backend running on localhost during development.
 export const API_BASE_URL =
-  import.meta.env.VITE_API_BASE_URL ??
-  "https://planfinder-api.icyfield-2a04cd4a.eastus.azurecontainerapps.io"
+  import.meta.env.VITE_API_BASE_URL ?? "https://planfinder-api.nivilabs.ai"
 
 /** Ping the backend's /health endpoint. Returns true if it answers OK. */
 export async function checkHealth(): Promise<boolean> {

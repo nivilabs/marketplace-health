@@ -1,6 +1,6 @@
 # Marketplace Health Plan Finder — High-Level Design
 
-Dec 2, 2026 · @Madhu (rao.k.madhu)
+Dec 2, 2026 · Madhu Rao, Nivi Labs
 
 ## The problem
 

@@ -53,6 +53,9 @@ made-up test data, not a real household.
 **5. Results — ready to enroll** — links back to HealthCare.gov to finish
 ![Results: enroll section](docs/screenshots/07-results-enroll.png)
 
+**6. Compare** — side-by-side benefits for up to 3 plans (deductibles, OOP max, copays by service)
+![Compare: side-by-side benefits](docs/screenshots/08-compare.png)
+
 ## Architecture
 
 - **Frontend** — React + TypeScript + Vite + Tailwind, in `frontend/`.

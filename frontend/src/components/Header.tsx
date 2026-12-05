@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from "react"
 import { Link } from "react-router-dom"
 import nivilabsLogo from "../assets/brand/nivilabs-logo-badge.svg"
 import ClearDataButton from "./ClearDataButton"
@@ -6,8 +7,24 @@ import ServerStatus from "./ServerStatus"
 import ThemeToggle from "./ThemeToggle"
 
 export default function Header() {
+  const ref = useRef<HTMLElement>(null)
+
+  // Other sticky elements (StepNav, Results' summary strip) need to sit just
+  // below this header, but its height isn't a fixed rem value (the "Powered
+  // by" row, locale text length, etc. can change it) — so publish the real
+  // measured height as a CSS var instead of letting each consumer guess.
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const update = () => document.documentElement.style.setProperty("--header-h", `${el.offsetHeight}px`)
+    update()
+    const observer = new ResizeObserver(update)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
+
   return (
-    <header className="sticky top-0 z-40 border-b border-line bg-surface">
+    <header ref={ref} className="sticky top-0 z-40 border-b border-line bg-surface">
       <div className="mx-auto flex max-w-2xl items-center justify-between px-4 py-4">
         <Link to="/" className="flex items-baseline gap-2">
           <span className="h-2.5 w-2.5 rounded-full bg-accent" aria-hidden="true" />

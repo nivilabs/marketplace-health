@@ -919,7 +919,7 @@ function SummaryStrip({ data }: { data: RecommendResponse }) {
   const youPay = best ? best.monthly_premium : null
   const covered = youPay === 0
   return (
-    <div className="sticky top-16 z-30 border-b border-line bg-canvas">
+    <div className="sticky top-[var(--header-h)] z-30 border-b border-line bg-canvas">
       <div className="mx-auto grid max-w-3xl grid-cols-3 gap-3 px-4 py-3">
         <Tile label="Monthly tax credit" value={`${money(data.monthly_aptc)}/mo`} tone="good" />
         <Tile label="Plans found" value={String(data.priced)} />

@@ -135,11 +135,16 @@ without changes. To host your own copy:
 3. Update `frontend/src/lib/api.ts`'s `API_BASE_URL` default (or just
    always set `VITE_API_BASE_URL` at build time) to point at your backend.
 
-None of the Azure/Cloudflare resource names, IDs, or workflow files in this
-repo are secrets — they're this project's own infrastructure identifiers,
-safe to be public (see `docs/design.md` and the comments in
-`.github/workflows/`) — but they won't do anything for you without your
-own accounts and your own values swapped in.
+The Azure/Cloudflare *resource names* in this repo (Container App name,
+ACR name, Key Vault name, resource group) are just this project's own
+infrastructure labels, not secrets. Your Azure **tenant, subscription, and
+client (app registration) IDs** are not hardcoded anywhere, though — set
+them as GitHub Actions secrets (`AZURE_CLIENT_ID` / `AZURE_TENANT_ID` /
+`AZURE_SUBSCRIPTION_ID`, under Settings → Secrets and variables → Actions)
+for `backend_deploy.yml` to use, and in your own `.env` (see
+`.env.example`) for the local `tools/az_*.ps1` scripts. None of this will
+deploy anything for you without your own Azure/Cloudflare accounts and
+your own values substituted in throughout.
 
 ## Contributing
 

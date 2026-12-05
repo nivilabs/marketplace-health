@@ -12,7 +12,11 @@ name: Backend Deploy → Azure Container Apps
 # after the 2026-12-02 move from the nivilabs65 user to the nivilabs org),
 # and an ADDITIONAL Contributor role scoped to ONLY this project's Container
 # App (its access to calendarscan-api/ACR is untouched). No stored Azure
-# secret; the IDs below are identifiers, not credentials.
+# CLIENT secret — OIDC only — but the tenant/subscription/client IDs
+# themselves are repo secrets (AZURE_CLIENT_ID / AZURE_TENANT_ID /
+# AZURE_SUBSCRIPTION_ID) rather than hardcoded here, so this repo can be
+# public without publishing which Azure tenant/subscription this project
+# runs in. Set them once: Settings -> Secrets and variables -> Actions.
 
 on:
   workflow_dispatch:
@@ -22,9 +26,9 @@ permissions:
   contents: read
 
 env:
-  AZURE_CLIENT_ID: REDACTED-CLIENT-ID
-  AZURE_TENANT_ID: REDACTED-TENANT-ID
-  AZURE_SUBSCRIPTION_ID: REDACTED-SUBSCRIPTION-ID
+  AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+  AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+  AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
   ACR_NAME: nividockeracr
   ACR_SERVER: nividockeracr.azurecr.io
   IMAGE_NAME: planfinder-api

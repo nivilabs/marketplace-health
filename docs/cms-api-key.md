@@ -42,14 +42,15 @@ az keyvault secret set `
 
 ## 3. Let the backend read it
 
-`planfinder-api` has a **system-assigned managed identity**
-(principalId `REDACTED-PRINCIPAL-ID`). Grant it read access to
-the vault's secrets, once:
+`planfinder-api` has a **system-assigned managed identity**. Grant it read
+access to the vault's secrets, once:
 
 ```powershell
+$principalId = az containerapp show --name planfinder-api --resource-group nivilabs-ocr-rg `
+  --query identity.principalId -o tsv
 $kvId = az keyvault show --name nivilabs-ocr-kv --query id -o tsv
 az role assignment create `
-  --assignee REDACTED-PRINCIPAL-ID `
+  --assignee $principalId `
   --role "Key Vault Secrets User" `
   --scope $kvId
 ```

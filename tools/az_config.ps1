@@ -15,8 +15,16 @@
 # ══════════════════════════════════════════════════════════════════════════════
 
 # ── Subscription & Tenant ─────────────────────────────────────────────────────
-$AZ_SUBSCRIPTION_ID = "REDACTED-SUBSCRIPTION-ID"
-$AZ_TENANT_ID       = "REDACTED-TENANT-ID"
+# Not hardcoded — this repo is public, and these two IDs are specific to
+# this project's own Azure account. Set them in your shell (or in the
+# repo-root .env, which these az_*.ps1 scripts don't auto-load — export
+# them yourself) before running any az_*.ps1 script: see .env.example.
+$AZ_SUBSCRIPTION_ID = $env:AZURE_SUBSCRIPTION_ID
+$AZ_TENANT_ID       = $env:AZURE_TENANT_ID
+if (-not $AZ_SUBSCRIPTION_ID -or -not $AZ_TENANT_ID) {
+    Write-Host "  ✗ Set AZURE_SUBSCRIPTION_ID and AZURE_TENANT_ID (see .env.example) before running this script." -ForegroundColor Red
+    exit 1
+}
 
 # ── Resource Group & Location ─────────────────────────────────────────────────
 $AZ_RESOURCE_GROUP  = "nivilabs-ocr-rg"

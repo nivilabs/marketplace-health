@@ -107,6 +107,7 @@ CMS work: county lookup + coverage checks (section 2 below).
 - [ ] Dashboard: CMS calls/min, cache hit rate, 429s; alert at 80% of the rate limit.
 - [ ] Alert before the 60-day CMS key expiry.
 - [ ] Daily premium cross-check (local files vs. API) with fallback to the API.
+- [ ] **No load/DoS testing or security review of the production deployment has been done yet** (checked 2026-12-05). The CMS client's token bucket/backoff only protects our CMS key's quota, not our own Azure/Cloudflare front door. Cloudflare sits in front of both frontend and backend per CLAUDE.md, but no custom WAF/rate-limiting rule has been configured — it's the default proxy only. Per `SECURITY.md`, DoS testing against `planfinder.nivilabs.ai` itself is out of scope for reporters, so any load test (design.md's "5x open-enrollment traffic" item) needs to run against a local/staging deployment with a throttled or mocked CMS client, not production.
 
 ## Open questions (from design.md, still open)
 - React vs Flutter — **decided: React** (built).

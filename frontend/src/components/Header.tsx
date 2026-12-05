@@ -30,7 +30,7 @@ export default function Header() {
           rel="noopener noreferrer"
           className="inline-flex items-center hover:opacity-80"
         >
-          <img src={nivilabsLogo} alt="Nivi Labs" className="h-4 w-auto rounded-sm" />
+          <img src={nivilabsLogo} alt="Nivi Labs" className="h-8 w-auto rounded-sm" />
         </a>
       </div>
     </header>

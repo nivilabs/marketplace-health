@@ -118,3 +118,5 @@ CMS work: county lookup + coverage checks (section 2 below).
 - Which DB for the plan data (TX-only prototype).
 - Production CMS rate limit; can it be raised for open enrollment.
 - Can a family split across two plans (v1 assumes one plan for everyone).
+
+<!-- test: verifying admin can merge PR without a separate approval -->

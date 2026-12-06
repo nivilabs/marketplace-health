@@ -97,8 +97,8 @@ CMS work: county lookup + coverage checks (section 2 below).
 ### 6. Before going public (open source)
 - [x] README, LICENSE (MIT), SECURITY.md, "Information only. Not affiliated with HealthCare.gov or CMS." disclaimer — all present and verified (2026-12-05).
 - [x] **Git history scrubbed (2026-12-05).** Earlier commits (`0af9e93`, `19962ab`, pre-rewrite `d174276`) had the real Azure subscription ID, tenant ID, client ID, and a managed identity's principal ID hardcoded — removed from *current* files by `d174276` but still present in history, which going public would expose. Rewrote history with `git filter-repo --replace-text` to redact all four values from every commit, then force-pushed. Backup bundle of the pre-rewrite history saved locally (`marketplace-health-backup-20261205.bundle`) in case anything needs recovering. Verified clean with `git log --all -S "<value>"` for each.
-- [ ] Flip repo to public (CLAUDE.md: after testing).
-- [ ] **Enable branch protection on `master` immediately after flipping to public** (require PR + passing CI, no direct pushes) — confirmed via the GitHub API (2026-12-05) that this is a hard platform limitation: branch protection returns 403 "Upgrade to GitHub Pro or make this repository public" while private, on a free plan. Can't be done before the flip; do it right after. Decide on forking policy too — `allow_forking` is currently off and will default back on once public unless explicitly kept off.
+- [x] **Repo flipped to public (2026-12-05).** https://github.com/nivilabs/marketplace-health
+- [x] **Branch protection enabled on `master` (2026-12-05).** `enforce_admins: false`, `required_approving_review_count: 1`, no force-pushes, no deletions. Owner keeps full flexibility (direct push or self-merge, admin bypasses the PR/review requirement — confirmed via a test push showing GitHub's "Bypassed rule violations" message); external contributors must go through a fork + PR, reviewed and merged by the owner. Forking policy: left as default (public repos allow forking unless explicitly disabled) since accepting outside contributions is the point of going public.
 
 ### 7. Quality gate (design doc "definition of done")
 - [x] **5 test households match HealthCare.gov Window Shop** — `backend/tests/match_test.py` compares our local PUF-computed figures against CMS `/plans/search` (the engine Window Shop uses) for 5 varied TX households (single, couple, family, tobacco, 4-kid family). Result 2026-12-03: **premiums 693/693 (100%), deductibles 100%, MOOPs 100%** within $1. Doctor/drug checks are match-by-construction (coverage uses the same `/plans/search` engine). Re-run with `PLAN_DB_PATH=... CMS_API_KEY=... python -m tests.match_test` from `backend/`.
@@ -118,4 +118,3 @@ CMS work: county lookup + coverage checks (section 2 below).
 - Which DB for the plan data (TX-only prototype).
 - Production CMS rate limit; can it be raised for open enrollment.
 - Can a family split across two plans (v1 assumes one plan for everyone).
-# verify direct push still works for owner

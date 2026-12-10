@@ -1,11 +1,13 @@
 """Resolve the CMS Marketplace API key.
 
 Production: read secret `CMS_API_KEY_SECRET` (default "planfinder-cms-api-key")
-from Azure Key Vault at `AZURE_KEYVAULT_URL`, using the Container App's
-managed identity (DefaultAzureCredential).
+from Google Secret Manager in project `SECRETS_PROJECT` (defaults to this
+service's own project), using the Cloud Run service's own attached service
+account (no key file needed). Replaced Azure Key Vault in the GCP migration
+(calendar-ocr's ADR-027).
 
 Local dev: fall back to the `CMS_API_KEY` env var (from the gitignored .env),
-so developers don't need Key Vault access.
+so developers don't need Secret Manager access.
 
 Resolved once and cached for the process lifetime; on rotation the app is
 restarted (see docs/cms-api-key.md), so no in-process refresh is needed.
@@ -17,23 +19,24 @@ from functools import lru_cache
 
 @lru_cache(maxsize=1)
 def get_cms_api_key() -> str:
-    # Local dev / explicit override wins, so a developer can run without vault access.
+    # Local dev / explicit override wins, so a developer can run without Secret
+    # Manager access.
     env_key = os.environ.get("CMS_API_KEY")
     if env_key:
         return env_key
 
-    vault_url = os.environ.get("AZURE_KEYVAULT_URL")
+    project = os.environ.get("SECRETS_PROJECT")
     secret_name = os.environ.get("CMS_API_KEY_SECRET", "planfinder-cms-api-key")
-    if not vault_url:
+    if not project:
         raise RuntimeError(
-            "No CMS API key: set CMS_API_KEY (local) or AZURE_KEYVAULT_URL (prod). "
+            "No CMS API key: set CMS_API_KEY (local) or SECRETS_PROJECT (prod). "
             "See docs/cms-api-key.md."
         )
 
-    # Imported lazily so local dev (env-var path) doesn't require the azure packages
-    # to be importable, and so startup doesn't pay the import cost unless needed.
-    from azure.identity import DefaultAzureCredential
-    from azure.keyvault.secrets import SecretClient
+    # Imported lazily so local dev (env-var path) doesn't require the google-cloud
+    # package to be importable, and so startup doesn't pay the import cost unless needed.
+    from google.cloud import secretmanager
 
-    client = SecretClient(vault_url=vault_url, credential=DefaultAzureCredential())
-    return client.get_secret(secret_name).value
+    client = secretmanager.SecretManagerServiceClient()
+    name = f"projects/{project}/secrets/{secret_name}/versions/latest"
+    return client.access_secret_version(request={"name": name}).payload.data.decode("utf-8")

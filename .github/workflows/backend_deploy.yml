@@ -1,38 +1,29 @@
-name: Backend Deploy → Azure Container Apps
+name: Deploy → Google Cloud
 
-# Builds in ACR (no Docker needed locally), rolls the Container App to the
-# new image, health-gates. Manual (workflow_dispatch) for now.
-#
-# Auth: OIDC federated credential on an Entra app registration, trusting
-# repo:<owner>/<repo>:ref:refs/heads/master, with a Contributor role scoped
-# to ONLY this project's Container App. No stored Azure CLIENT secret — OIDC
-# only. The tenant/subscription/client IDs are repo secrets (AZURE_CLIENT_ID
-# / AZURE_TENANT_ID / AZURE_SUBSCRIPTION_ID), and the Azure resource names
-# below (ACR, resource group) are repo VARIABLES (not secret, just this
-# deployment's own config) — set both under Settings -> Secrets and
-# variables -> Actions, so none of this is hardcoded for a public repo.
+# One-button deploy (manual only — never runs on push). Terraform builds or
+# updates the whole Google Cloud setup (infra/terraform), the backend is
+# built and pushed, and it's deployed to Cloud Run. Replaces the Azure
+# Container Apps workflow — see docs/STATUS.md / infra/bootstrap.sh for the
+# cutover notes (the CMS API key was carried over from the live Azure Key
+# Vault, not re-requested).
 
 on:
   workflow_dispatch:
 
 permissions:
-  id-token: write   # OIDC token for azure/login
+  id-token: write   # OIDC token for google-github-actions/auth
   contents: read
 
 env:
-  AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
-  AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
-  AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
-  ACR_NAME: ${{ vars.ACR_NAME }}
-  ACR_SERVER: ${{ vars.ACR_SERVER }}
-  IMAGE_NAME: planfinder-api
-  APP_NAME: planfinder-api
-  RESOURCE_GROUP: ${{ vars.RESOURCE_GROUP }}
-  HEALTH_URL: ${{ vars.HEALTH_URL }}
+  REGION: us-central1                  # keep in sync with infra/terraform
+  PROJECT_ID: nivilabs-planfinder
+  DEPLOY_SA: github-deployer@nivilabs-planfinder.iam.gserviceaccount.com
+  WIF_PROVIDER: ${{ vars.WIF_PROVIDER }}   # repo variable, set by infra/bootstrap.sh
+  TF_DIR: infra/terraform
 
 concurrency:
-  group: backend-deploy
-  cancel-in-progress: false
+  group: gcp-infra
+  cancel-in-progress: false   # never cancel a deploy mid-flight
 
 jobs:
   deploy:
@@ -50,66 +41,62 @@ jobs:
           base=$(grep -oP '_SERVER_VERSION_BASE\s*=\s*"\K[^"]+' backend/app/version.py)
           build=$(git rev-list --count HEAD)
           echo "version=${base}.${build}" >> "$GITHUB_OUTPUT"
-          echo "build_date=$(date +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
-          echo "SERVER_VERSION=${base}.${build} (built $(date +%Y-%m-%d))"
+          echo "tag=v$(date +%Y%m%d-%H%M%S)" >> "$GITHUB_OUTPUT"
 
-      - name: Azure login (OIDC)
-        uses: azure/login@v2
+      - name: Google Cloud login (OIDC)
+        uses: google-github-actions/auth@v3
         with:
-          client-id: ${{ env.AZURE_CLIENT_ID }}
-          tenant-id: ${{ env.AZURE_TENANT_ID }}
-          subscription-id: ${{ env.AZURE_SUBSCRIPTION_ID }}
+          workload_identity_provider: ${{ env.WIF_PROVIDER }}
+          service_account: ${{ env.DEPLOY_SA }}
 
-      - name: Compute image tag
-        id: tag
-        run: echo "tag=v$(date +%Y%m%d-%H%M%S)" >> "$GITHUB_OUTPUT"
+      - name: Set up gcloud
+        uses: google-github-actions/setup-gcloud@v3
 
-      - name: Build image in ACR
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false   # so $(terraform output -raw ...) returns just the value
+
+      - name: Terraform init
+        working-directory: ${{ env.TF_DIR }}
+        run: terraform init -input=false
+
+      - name: Create image storage (first run) / keep it in sync
+        working-directory: ${{ env.TF_DIR }}
         run: |
-          az acr build \
-            --registry "$ACR_NAME" \
-            --image "$IMAGE_NAME:${{ steps.tag.outputs.tag }}" \
-            backend/
+          terraform apply -input=false -auto-approve \
+            -target=google_project_service.apis \
+            -target=google_artifact_registry_repository.images \
+            -var "image_tag=${{ steps.ver.outputs.tag }}"
 
-      - name: Update Container App
+      - name: Build and push image
         run: |
-          az containerapp update \
-            --name "$APP_NAME" \
-            --resource-group "$RESOURCE_GROUP" \
-            --image "$ACR_SERVER/$IMAGE_NAME:${{ steps.tag.outputs.tag }}" \
-            --set-env-vars "SERVER_VERSION=${{ steps.ver.outputs.version }}" \
-                           "SERVER_BUILD_DATE=${{ steps.ver.outputs.build_date }}" \
-            --output none
+          gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet
+          registry="$REGION-docker.pkg.dev/$PROJECT_ID/planfinder"
+          tag="${{ steps.ver.outputs.tag }}"
+          docker build -t "$registry/planfinder-api:$tag" backend
+          docker push "$registry/planfinder-api:$tag"
 
-      - name: Wait for healthy revision
+      - name: Terraform apply (everything)
+        working-directory: ${{ env.TF_DIR }}
         run: |
-          for i in $(seq 1 18); do
-            sleep 5
-            healthy=$(az containerapp revision list \
-              --name "$APP_NAME" --resource-group "$RESOURCE_GROUP" \
-              --query "[?properties.runningState=='Running' && properties.healthState=='Healthy'] | [0].name" \
-              -o tsv 2>/dev/null || true)
-            if [ -n "$healthy" ]; then
-              echo "Healthy revision: $healthy"
-              exit 0
-            fi
-            echo "waiting... ($((i*5))s)"
-          done
-          echo "::error::No healthy revision after 90s"
-          exit 1
+          terraform apply -input=false -auto-approve \
+            -var "image_tag=${{ steps.ver.outputs.tag }}" \
+            -var "server_version=${{ steps.ver.outputs.version }}"
+          echo "BASE_URL=$(terraform output -raw backend_url)" >> "$GITHUB_ENV"
 
       - name: Health check
         run: |
-          status=$(curl -sf --max-time 30 "$HEALTH_URL" | python3 -c "import sys,json; print(json.load(sys.stdin)['status'])")
+          status=$(curl -sf --max-time 30 "$BASE_URL/health" | python3 -c "import sys,json; print(json.load(sys.stdin).get('status','?'))")
           echo "Backend /health: $status"
           test "$status" = "healthy"
-          ver_url="${HEALTH_URL%/health}/version"
+          ver_url="$BASE_URL/version"
           live=$(curl -sf --max-time 15 "$ver_url" | python3 -c "import sys,json; print(json.load(sys.stdin)['version'])")
           echo "Live /version: $live (expected ${{ steps.ver.outputs.version }})"
-          [ "$live" = "${{ steps.ver.outputs.version }}" ] || echo "::warning::/version=$live != expected ${{ steps.ver.outputs.version }} (revision may still be rolling)"
+          [ "$live" = "${{ steps.ver.outputs.version }}" ] || echo "::warning::/version=$live != expected ${{ steps.ver.outputs.version }}"
 
       - name: Summary
         run: |
-          echo "### Backend deployed" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Version: \`${{ steps.ver.outputs.version }}\` (built ${{ steps.ver.outputs.build_date }})" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Image: \`$ACR_SERVER/$IMAGE_NAME:${{ steps.tag.outputs.tag }}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "### Backend deployed ✅" >> "$GITHUB_STEP_SUMMARY"
+          echo "- URL: \`$BASE_URL\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Version: \`${{ steps.ver.outputs.version }}\`" >> "$GITHUB_STEP_SUMMARY"

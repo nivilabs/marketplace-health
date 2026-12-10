@@ -16,7 +16,7 @@ rating areas) are the real gate — validate per state before enabling.
 | Piece | URL |
 | --- | --- |
 | Frontend (Cloudflare Pages) | https://marketplace-health.pages.dev |
-| Backend (Azure Container Apps, via Cloudflare) | https://planfinder-api.nivilabs.ai |
+| Backend (Google Cloud Run, via Cloudflare) | https://planfinder-api.nivilabs.ai |
 | Repo | https://github.com/nivilabs/marketplace-health |
 
 ## Done
@@ -30,22 +30,37 @@ rating areas) are the real gate — validate per state before enabling.
 - Screen 6 Compare — SBC-style benefits grid for up to 3 plans, per-plan coverage status, document links, **Enroll at HealthCare.gov**.
 - Cross-cutting: left step-nav, sticky header, light/dark toggle (default light), hamburger menu, About page, "Clear my data", all answers in `localStorage` only (no server storage).
 
-**Backend** — FastAPI on Azure Container Apps (`planfinder-api`, min-replicas 1):
+**Backend** — FastAPI on Google Cloud Run (`planfinder-api`, scales 0→1 — see
+§ below on why max is pinned to 1):
 - `GET /health`, `GET /version`
 - `GET /v1/start?zip=` — ZIP → state → marketplace routing (placeholder ZIP3 table)
 - `GET /v1/links` — Medicare/Medicaid link-outs
 - `GET /v1/profiles` — profile presets, slider config, default ranking weights, care levels
-- `GET /v1/doctors?q=&zip=`, `GET /v1/medicines?q=` — CMS autocomplete (NPI/RxCUI) via the throttled CMS client (`app/cms/`), key read from Key Vault
+- `GET /v1/doctors?q=&zip=`, `GET /v1/medicines?q=` — CMS autocomplete (NPI/RxCUI) via the throttled CMS client (`app/cms/`), key read from Secret Manager
 - `GET /v1/data-version`, `GET /v1/plans/sample`, protected `POST /v1/data/refresh` — local plan DB status/query/rebuild
 - `POST /v1/plans/recommend` — prices all TX plans locally, coverage-checks must-keeps live (CMS), scores, returns Top 3/10 + per-plan doc URLs + enroll_url
 - `POST /v1/plans/compare` — up to 3 plans, SBC-style benefits grid + coverage status
 
-**Infra & ops** — shares an existing Azure footprint (resource group, Container Apps environment, ACR, Key Vault) with another project rather than a dedicated one of its own; names are kept out of this public repo — see `.env.example` and `docs/cms-api-key.md`. OIDC deploy via a dedicated Entra app registration.
+**Infra & ops — migrated to Google Cloud (2026-12-10), own project
+(`nivilabs-planfinder`)**, not shared with another product — this one never
+had the Firebase/user-identity reuse reason calendar-ocr's other sibling
+products have (no accounts at all), so a dedicated project is simpler than
+sharing one. OIDC deploy via Workload Identity Federation.
 - `.github/workflows/web_deploy.yml` — frontend auto-deploy on push to `frontend/**`
-- `.github/workflows/backend_deploy.yml` — backend deploy (manual `workflow_dispatch`)
+- `.github/workflows/backend_deploy.yml` — backend deploy (manual `workflow_dispatch`, now GCP/Terraform)
 - `.github/workflows/check_state_links.yml` — weekly state-marketplace link checker
-- `tools/az_*.ps1` — health check, enable/disable, log tail
+- `infra/terraform/main.tf`, `infra/bootstrap.sh` — replaces the retired `tools/az_*.ps1`
 - gitleaks pre-commit hook; Dependabot on
+- **Known gap vs. the old Azure setup — not yet replicated:** the Cloudflare
+  IP-allowlist hardening done 2026-12-05 (item below, "Backend hardened
+  behind Cloudflare") relied on Azure Container Apps' ingress IP-restriction
+  feature. Cloud Run has no direct equivalent without putting a Global
+  External HTTPS Load Balancer + Serverless NEG in front (real infra, not a
+  config flag) — until that's built, the raw `*.run.app` hostname is
+  reachable directly, bypassing Cloudflare's rate-limit rule. Lower risk
+  than it sounds (the raw hostname isn't published/linked anywhere, and the
+  app has no accounts/personal data to protect), but a real regression from
+  the hardened Azure state — track before this repo goes public.
 - Cloudflare Web Analytics enabled on the Pages project (2026-12-04) — cookieless hit counts, no user inputs logged, per CLAUDE.md's "no personal data" rule. Takes effect on the next deploy.
 
 ## CMS Marketplace API key — received & provisioned (2026-12-03)
@@ -59,7 +74,7 @@ CMS work: county lookup + coverage checks (section 2 below).
 ## Remaining work
 
 ### 1. CMS data pipeline (no key needed for the files themselves)
-- [x] **DB stood up**: SQLite on a persistent **Azure Files share** (`planfinderdata`/`plandata`), mounted into `planfinder-api` at `/data` (Container Apps local FS is ephemeral). Survives restarts — verified.
+- [x] **DB stood up**: SQLite on a persistent **Cloud Storage FUSE volume mount** (bucket `nivilabs-planfinder-plan-data`, replaces the original Azure Files share), mounted into `planfinder-api` at `/data` (Cloud Run's local FS is ephemeral). Survives restarts — same purpose as before, new mechanism (2026-12-10 GCP migration). `max_instance_count` pinned to 1 in Terraform — store.py's build lock only coordinates within one process, so concurrent instances racing to build the same state's file onto the same mounted path would be unsafe. Raise the instance cap only after adding real cross-instance build coordination.
 - [x] **Load script** `app/data_pipeline/load_puf.py`: streams the Rate + Plan Attributes PUFs (keyless), filters by state (param — TX now), builds `meta`/`plans`/`rates`. Backend builds it in the background on startup if missing; `GET /v1/data-version`, `GET /v1/plans/sample`, protected `POST /v1/data/refresh`. Live: 2027 TX, 4,473 plans + 223,533 rates.
 - [x] **Benefits & Cost-Sharing PUF** loaded (per-benefit copays/coinsurance; `benefits` table, ~15.4k TX rows) — powers the compare grid + expected-OOP scoring.
 - [x] Premium computation (`premiums.py`): per-member rate by age band + tobacco, CMS 3-oldest-children-under-21 rule, net = max(0, gross - APTC). ZIP→county→rating area via `rating_areas.py` (all 254 TX counties from CMS CCIIO).
@@ -111,7 +126,8 @@ CMS work: county lookup + coverage checks (section 2 below).
 - [x] **Backend hardened behind Cloudflare (2026-12-05).** Previously the backend was only reachable at the raw, unprotected `*.azurecontainerapps.io` hostname — Cloudflare sat in front of the frontend only. Now: (1) custom domain `planfinder-api.nivilabs.ai` proxied through Cloudflare with a managed cert; (2) a rate-limiting rule (`URI Path` `/v1/*`, 30 req/10s per IP, block) protects the CMS-backed endpoints from being hammered; (3) the Container App's ingress is IP-restricted to Cloudflare's published ranges only, so the old raw hostname now returns 403 — it's no longer a bypass. `HEALTH_URL` repo variable and all local tooling updated to the new hostname. Full runbook, including the gotchas hit along the way (cert-issuance race condition, free-plan field limitations, IPv6 not supported by Container Apps ingress): [azure-cloudflare-hardening.md](azure-cloudflare-hardening.md). The same steps were also applied to Calendar-OCR's `calendarscan-api`.
   **Note:** the `nivilabs.ai` zone is on Cloudflare's free plan, capped at **1 rate-limiting rule total** — so `planfinder-api-rate-limit` is now a **shared rule** covering both projects: `(http.request.uri.path wildcard "/v1/*") or (http.host eq "calendarscan-api.nivilabs.ai")`. If Calendar-OCR's path/hostname scoping ever needs to change, this rule must be edited here too (it isn't owned solely by this repo). Re-verified working for Plan Finder after the shared edit (2026-12-05): burst test against `/v1/profiles` still shows a mix of 200/429, `/health` unaffected.
 - [ ] No load/DoS testing of the production deployment has been done yet. The CMS client's token bucket/backoff only protects our CMS key's quota, not throughput under real load. Per `SECURITY.md`, DoS testing against production is out of scope for reporters, so any load test (design.md's "5x open-enrollment traffic" item) needs to run against a local/staging deployment with a throttled or mocked CMS client.
-- [ ] **Cost exposure (checked 2026-12-05):** `planfinder-api` is Container Apps Consumption, 0.25 vCPU/0.5Gi, min-replicas 1, max-replicas 2 — caps worst-case compute spend (~$25-30/mo even at sustained max traffic; MTD actual for the whole shared RG was ~$3 as of Dec 5), so a traffic flood degrades service rather than causing runaway billing. An Azure budget alert is now in place ($30/mo, alerts at 50%/100%) for early warning. Startup credits ($4,833 as of Dec 5) expire 2027-01-11 — real billing begins after that regardless of remaining credit.
+- [ ] **Cost exposure — needs re-verification post-GCP-migration (2026-12-10).** The Azure numbers below are now historical. New Cloud Run setup: 1 vCPU/1Gi, `min_instance_count=0` / `max_instance_count=1` (pinned low both for cost AND the build-coordination reason above) — should idle to ~$0 compute between requests, unlike Azure's `min-replicas 1` which was always-on. No GCP budget alert configured yet for `nivilabs-planfinder` — set one up (Billing → Budgets & alerts) before calling this migration fully done.
+  - *(historical, Azure)* `planfinder-api` was Container Apps Consumption, 0.25 vCPU/0.5Gi, min-replicas 1, max-replicas 2 — ~$25-30/mo worst case, ~$3/mo actual as of Dec 5. Startup credits ($4,833 as of Dec 5) expire 2027-01-11 — irrelevant now that this product is off Azure.
 
 ## Open questions (from design.md, still open)
 - React vs Flutter — **decided: React** (built).

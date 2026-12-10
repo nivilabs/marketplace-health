@@ -1,5 +1,15 @@
 # Hardening an Azure Container Apps backend behind Cloudflare
 
+**Historical — `planfinder-api` itself migrated off Azure to Google Cloud
+Run on 2026-12-10** (calendar-ocr's ADR-027). This runbook's Azure-specific
+steps (custom domain, rate limiting, IP allowlisting via Container Apps
+ingress restrictions) are kept as-is for reference — they're accurate
+history, and still useful if another product ever runs on Azure Container
+Apps — but the IP-allowlist step has **no direct Cloud Run equivalent** and
+was not re-done after the migration. See `docs/STATUS.md`'s "Known gap"
+note for the current state and what replacing it would take (a Load
+Balancer + Serverless NEG in front of Cloud Run).
+
 A project-agnostic runbook for putting an Azure Container Apps backend fully
 behind Cloudflare — custom domain, rate limiting, and IP allowlisting — so
 the raw `*.azurecontainerapps.io` URL stops being a bypass around Cloudflare's

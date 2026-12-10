@@ -63,7 +63,7 @@ made-up test data, not a real household.
 - **Backend** — FastAPI (Python), in `backend/`. Holds the CMS API key,
   prices plans from a locally-loaded copy of CMS's public plan data, and
   proxies live doctor/medicine coverage checks to the CMS Marketplace API.
-  Hosted on Azure Container Apps.
+  Hosted on Google Cloud Run.
 - **Plan data** — CMS's yearly [Exchange Public Use
   Files](https://www.cms.gov/marketplace/resources/data/public-use-files)
   (Rate PUF, Plan Attributes PUF, Benefits & Cost-Sharing PUF, Service Area
@@ -91,8 +91,8 @@ python -m venv .venv
 .venv\Scripts\activate          # Windows; use `source .venv/bin/activate` on macOS/Linux
 pip install -r requirements.txt
 
-# Local dev reads the CMS key from a plain environment variable, not Key
-# Vault (that path only exists in production — see backend/app/cms/secrets.py).
+# Local dev reads the CMS key from a plain environment variable, not Secret
+# Manager (that path only exists in production — see backend/app/cms/secrets.py).
 # .env.example documents every var this project uses, but nothing auto-loads
 # it; just export the one you need directly:
 set CMS_API_KEY=your-key-here   # Windows cmd; `export CMS_API_KEY=...` on macOS/Linux/PowerShell, `$env:CMS_API_KEY="..."` on PowerShell
@@ -144,7 +144,7 @@ python ../automation/run_match_test.py --states TX,FL
 ## Deploying your own copy
 
 The included GitHub Actions workflows (`.github/workflows/`) deploy to a
-specific Cloudflare Pages project and Azure Container App that this
+specific Cloudflare Pages project and Google Cloud Run service that this
 project's maintainers own — they won't work against your own accounts
 without changes. To host your own copy:
 
@@ -153,29 +153,26 @@ without changes. To host your own copy:
    Netlify, Vercel, or a plain S3 bucket all work.
 2. **Backend**: any host that can run a Python ASGI app (FastAPI). Needs:
    - A place to persist the plan SQLite files between restarts (the
-     production deploy uses an Azure Files share mounted at `/data`,
-     since Azure Container Apps' local disk doesn't survive restarts —
-     adjust `PLAN_DB_DIR` for whatever persistent storage your host
-     provides).
+     production deploy uses a Cloud Storage FUSE volume mount at `/data`,
+     since Cloud Run's local disk doesn't survive restarts — adjust
+     `PLAN_DB_DIR` for whatever persistent storage your host provides).
    - The CMS API key, supplied via `CMS_API_KEY` (simplest) or wired
-     through your own secret manager (the production deploy uses Azure
-     Key Vault — see `backend/app/cms/secrets.py` and
+     through your own secret manager (the production deploy uses Google
+     Secret Manager — see `backend/app/cms/secrets.py` and
      `docs/cms-api-key.md` for that pattern specifically, or just set
      `CMS_API_KEY` directly for anything else).
    - CORS configured for your frontend's origin (`backend/app/main.py`).
 3. Update `frontend/src/lib/api.ts`'s `API_BASE_URL` default (or just
    always set `VITE_API_BASE_URL` at build time) to point at your backend.
 
-The Azure/Cloudflare *resource names* in this repo (Container App name,
-ACR name, Key Vault name, resource group) are just this project's own
-infrastructure labels, not secrets. Your Azure **tenant, subscription, and
-client (app registration) IDs** are not hardcoded anywhere, though — set
-them as GitHub Actions secrets (`AZURE_CLIENT_ID` / `AZURE_TENANT_ID` /
-`AZURE_SUBSCRIPTION_ID`, under Settings → Secrets and variables → Actions)
-for `backend_deploy.yml` to use, and in your own `.env` (see
-`.env.example`) for the local `tools/az_*.ps1` scripts. None of this will
-deploy anything for you without your own Azure/Cloudflare accounts and
-your own values substituted in throughout.
+The GCP/Cloudflare *resource names* in this repo (Cloud Run service name,
+Artifact Registry repo name, GCS bucket name, project ID) are just this
+project's own infrastructure labels, not secrets — `nivilabs-planfinder`
+is a public GCP project ID, not a credential. Nothing here will deploy
+anything for you without your own GCP/Cloudflare accounts: the deploy
+workflow authenticates via Workload Identity Federation (`WIF_PROVIDER`,
+a GitHub Actions repo **variable**, set once by `infra/bootstrap.sh` — see
+that script for the one-time setup), not a stored credential.
 
 ## Contributing
 

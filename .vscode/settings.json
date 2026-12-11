@@ -1,23 +1,25 @@
+
 {
   "workbench.colorTheme": "Dark+",
   "workbench.colorCustomizations": {
-    "titleBar.activeBackground": "#060d18",
-    "titleBar.activeForeground": "#7ecfec",
-    "titleBar.inactiveBackground": "#050b14",
+    "titleBar.activeBackground": "#1d4f74",
+    "titleBar.activeForeground": "#d4f1fc",
+    "titleBar.inactiveBackground": "#163c58",
+    "titleBar.border": "#38b2d8",
 
-    "activityBar.background": "#050c16",
-    "activityBar.foreground": "#88c8e0",
-    "activityBar.inactiveForeground": "#2e5568",
+    "activityBar.background": "#132f48",
+    "activityBar.foreground": "#9ee2fa",
+    "activityBar.inactiveForeground": "#4c7e9c",
     "activityBar.activeBorder": "#38b2d8",
     "activityBarBadge.background": "#38b2d8",
-    "activityBarBadge.foreground": "#050c16",
+    "activityBarBadge.foreground": "#0a1f30",
 
-    "sideBar.background": "#09141f",
-    "sideBar.foreground": "#90b8cc",
-    "sideBar.border": "#1a4060",
-    "sideBarTitle.foreground": "#7ecfec",
-    "sideBarSectionHeader.background": "#060d18",
-    "sideBarSectionHeader.foreground": "#5aa8c8",
+    "sideBar.background": "#16344d",
+    "sideBar.foreground": "#b0d4e6",
+    "sideBar.border": "#2a5578",
+    "sideBarTitle.foreground": "#9ee2fa",
+    "sideBarSectionHeader.background": "#153a56",
+    "sideBarSectionHeader.foreground": "#7ecfec",
 
     "editorGroupHeader.tabsBackground": "#0d1e2e",
     "tab.inactiveBackground": "#0d1e2e",
